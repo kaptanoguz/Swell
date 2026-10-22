@@ -416,4 +416,4 @@ class Downloader extends EventEmitter {
     }
 }
 
-module.exports = { Downloader };
+module.exports = { Downloader, classify, originalImage };
