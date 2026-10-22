@@ -1,7 +1,7 @@
 {
     "name": "social-video-utility",
     "productName": "Social Video Utility",
-    "version": "2.1.0",
+    "version": "2.2.0",
     "description": "Browse and save videos and photos from X with one click.",
     "main": "main/main.js",
     "desktopName": "social-video-utility.desktop",
