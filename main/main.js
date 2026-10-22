@@ -33,13 +33,8 @@ if (!app.requestSingleInstanceLock()) {
 function start() {
     const userData = app.getPath('userData');
 
-    // The previous version saved here when this folder existed; keep that for existing users.
-    const LEGACY_DIR = '/media/oguz/BackupPlus/Android/media/com.huawei.hwid/Twitter';
-    const firstRun = !fs.existsSync(path.join(userData, 'settings.json'));
-    const fallbackDir = path.join(app.getPath('downloads'), 'Social Video Utility');
-
     const settings = new JsonStore(path.join(userData, 'settings.json'), {
-        downloadDir: firstRun && fs.existsSync(LEGACY_DIR) ? LEGACY_DIR : fallbackDir,
+        downloadDir: path.join(app.getPath('downloads'), 'Social Video Utility'),
         quality: 'best',
         concurrent: 3,
         skipDuplicates: true,
