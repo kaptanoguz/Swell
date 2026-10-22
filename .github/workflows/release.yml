@@ -1,0 +1,117 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+
+      # The tests have no dependencies (Electron is stubbed), so nothing needs installing.
+      - name: Run tests
+        run: npm test
+
+  build:
+    needs: test
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            name: Linux
+            script: dist:linux
+            files: |
+              dist/*.deb
+              dist/*.AppImage
+          - os: windows-latest
+            name: Windows
+            script: dist:win
+            files: dist/*.exe
+          - os: macos-latest
+            name: macOS
+            script: dist:mac
+            files: |
+              dist/*.dmg
+              dist/*.zip
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      # umask 022 keeps group/other write bits out of the files packed into the .deb.
+      - name: Build
+        shell: bash
+        run: |
+          umask 022
+          npm run ${{ matrix.script }} -- --publish never
+
+      - name: Check .deb permissions
+        if: runner.os == 'Linux'
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          debs=(dist/*.deb)
+          if [ ${#debs[@]} -eq 0 ]; then
+            echo "::error::No .deb found in dist/"
+            exit 1
+          fi
+          status=0
+          for deb in "${debs[@]}"; do
+            # Characters 6 and 9 of the mode column are the group and other write bits.
+            # Symlinks always read lrwxrwxrwx and their mode is unused, so they are skipped.
+            bad=$(dpkg-deb -c "$deb" | awk 'substr($1, 1, 1) != "l" && (substr($1, 6, 1) == "w" || substr($1, 9, 1) == "w")')
+            if [ -n "$bad" ]; then
+              echo "::error::$deb contains group- or world-writable entries"
+              echo "$bad"
+              status=1
+            else
+              echo "$deb: no group- or world-writable entries"
+            fi
+          done
+          exit $status
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: SocialVideoUtility-${{ matrix.name }}
+          path: ${{ matrix.files }}
+          if-no-files-found: error
+
+  release:
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download artifacts
+        uses: actions/download-artifact@v8
+        with:
+          path: artifacts
+          pattern: SocialVideoUtility-*
+          merge-multiple: true
+
+      - name: Attach to release
+        uses: softprops/action-gh-release@v3
+        with:
+          files: artifacts/*
+          fail_on_unmatched_files: true

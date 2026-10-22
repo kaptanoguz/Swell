@@ -1032,7 +1032,7 @@
         };
     }
 
-    const api = { languages, resolve, translator, isRTL: (lang) => lang === 'ar' };
+    const api = { languages, strings, resolve, translator, isRTL: (lang) => lang === 'ar' };
     if (typeof module !== 'undefined' && module.exports) module.exports = api;
     else root.I18N = api;
 })(typeof window !== 'undefined' ? window : globalThis);

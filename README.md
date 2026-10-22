@@ -48,6 +48,8 @@ On macOS use `⌘` instead of `Ctrl`.
 
 ## Install
 
+Download the file for your system from the [latest release](https://github.com/kaptanoguz/SocialVideoUtility/releases/latest).
+
 **Linux (Debian, Ubuntu, Mint):**
 
 ```bash
@@ -60,7 +62,9 @@ sudo apt install ./social-video-utility_2.1.0_amd64.deb
 chmod +x Social-Video-Utility-2.1.0.AppImage && ./Social-Video-Utility-2.1.0.AppImage
 ```
 
-**Windows:** run `SocialVideoUtility-2.1.0-portable.exe`.
+**Windows:** run `SocialVideoUtility-2.1.0-portable.exe`; it needs no installation.
+
+**macOS:** open `Social-Video-Utility-2.1.0-arm64.dmg` (Apple silicon) or `Social-Video-Utility-2.1.0-x64.dmg` (Intel) and drag the app to Applications. A `.zip` of the app is also provided. The app isn’t notarized, so macOS blocks the first launch: open it once, then choose *Open Anyway* in System Settings › Privacy & Security.
 
 Downloads are handled by [yt-dlp](https://github.com/yt-dlp/yt-dlp). On first launch the app fetches the latest release into its own data folder and keeps it updated, so there is nothing to install by hand. On Linux this needs `python3`, which is present on all mainstream distributions.
 
@@ -73,7 +77,7 @@ npm install
 npm start
 ```
 
-Package with `npm run dist:linux` or `npm run dist:win`. On drives without symlink support (exFAT, FAT32), install with `npm install --no-bin-links`; the npm scripts don't rely on bin links.
+Run the tests with `npm test`. Package with `npm run dist:linux`, `npm run dist:win` or `npm run dist:mac` (the macOS build needs a Mac). On drives without symlink support (exFAT, FAT32), install with `npm install --no-bin-links`; the npm scripts don't rely on bin links.
 
 ### Project layout
 
@@ -89,6 +93,7 @@ src/
   settings/      Settings window
   preload/       bridges for the windows and for the X page
   shared/        strings, icons, link parsing, design tokens
+test/            unit tests (node:test)
 ```
 
 Settings, accounts and download history are stored in the app’s data folder (`~/.config/Social Video Utility` on Linux).
