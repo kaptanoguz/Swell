@@ -29,7 +29,7 @@ Posts with only photos are saved at original resolution. Multi-video posts are s
 - Sign in inside the app, or import an existing session from Chrome, Firefox, Brave, Edge, Vivaldi or Opera
 - Light and dark appearance that follows the system
 - Native notifications and taskbar progress
-- English, Türkçe, Español, Italiano, Deutsch, 中文 and العربية
+- Available in English, Turkish, Spanish, Italian, German, Chinese and Arabic
 
 ## Keyboard shortcuts
 
@@ -96,8 +96,6 @@ Settings, accounts and download history are stored in the app’s data folder (`
 ## Legal notice
 
 This software is for personal and educational use. You are responsible for following the terms of service of the platforms you use and the copyright of the content you download. It is provided as is, without warranty.
-
-*Bu yazılım kişisel ve eğitim amaçlı kullanım içindir. Kullandığınız platformların kullanım koşullarına ve indirdiğiniz içeriklerin telif haklarına uymak sizin sorumluluğunuzdadır. Yazılım olduğu gibi, hiçbir garanti olmaksızın sunulur.*
 
 ## License
 
