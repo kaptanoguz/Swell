@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="UTF-8">
+    <meta http-equiv="Content-Security-Policy"
+        content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: svu-media: https://pbs.twimg.com https://abs.twimg.com; media-src svu-media:">
+    <title>Social Video Utility</title>
+    <link rel="stylesheet" href="../shared/base.css">
+    <link rel="stylesheet" href="app.css">
+</head>
+
+<body>
+    <div class="lock" id="lock" hidden>
+        <div class="lock-top drag"><div class="traffic-lights" id="lock-lights"></div></div>
+        <form class="lock-card" id="lock-form" autocomplete="off">
+            <img class="lock-icon" src="../../build/icon.png" alt="" draggable="false">
+            <div class="lock-name">Social Video Utility</div>
+            <div class="lock-field" id="lock-field">
+                <input id="lock-input" type="password" data-i18n-placeholder="lockPrompt" aria-describedby="lock-message">
+                <button type="submit" class="lock-go" id="lock-go" data-i18n-title="unlock" hidden>
+                    <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><circle cx="12" cy="12" r="10" fill="currentColor"/><path d="M10.5 8l4 4-4 4" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                </button>
+            </div>
+            <div class="lock-message" id="lock-message" role="alert"></div>
+        </form>
+    </div>
+
+    <div class="window">
+        <aside class="sidebar">
+            <div class="sidebar-top drag">
+                <div class="traffic-lights" id="traffic-lights"></div>
+            </div>
+
+            <nav class="source-list">
+                <button class="sl-item" data-view="browse">
+                    <span class="sl-icon" data-icon="compass"></span>
+                    <span class="sl-label" data-i18n="browse"></span>
+                </button>
+                <button class="sl-item" data-view="downloads">
+                    <span class="sl-icon" data-icon="downloads"></span>
+                    <span class="sl-label" data-i18n="downloads"></span>
+                    <span class="sl-progress" id="sidebar-progress" hidden></span>
+                </button>
+            </nav>
+
+            <section class="sl-section">
+                <header class="sl-header">
+                    <span data-i18n="accounts"></span>
+                    <button class="sl-add" id="add-account" data-icon="plus" data-i18n-title="addAccount"></button>
+                </header>
+                <div class="source-list" id="account-list"></div>
+            </section>
+
+            <div class="sidebar-footer">
+                <button class="sl-item" id="open-settings">
+                    <span class="sl-icon" data-icon="gear"></span>
+                    <span class="sl-label" data-i18n="settings"></span>
+                </button>
+            </div>
+        </aside>
+
+        <main class="content">
+            <header class="toolbar drag">
+                <div class="tb-leading">
+                    <div class="tb-group" data-show="browse">
+                        <button class="tb-btn" id="nav-back" data-icon="chevronLeft" data-i18n-title="back"></button>
+                        <button class="tb-btn" id="nav-forward" data-icon="chevronRight" data-i18n-title="forward"></button>
+                        <button class="tb-btn" id="nav-reload" data-icon="reload" data-i18n-title="reload"></button>
+                    </div>
+                    <div class="tb-title" data-show="downloads">
+                        <span class="tb-title-main" data-i18n="downloads"></span>
+                        <span class="tb-title-sub num" id="downloads-subtitle"></span>
+                    </div>
+                </div>
+
+                <form class="link-field" id="link-form" autocomplete="off">
+                    <span class="link-icon" data-icon="link"></span>
+                    <input id="link-input" type="text" spellcheck="false" data-i18n-placeholder="linkPlaceholder">
+                    <button type="submit" class="link-go" id="link-go" data-i18n="download" hidden></button>
+
+                    <div class="suggestion" id="suggestion" hidden>
+                        <span class="suggestion-icon" data-icon="clipboard"></span>
+                        <div class="suggestion-text">
+                            <span class="suggestion-label" data-i18n="fromClipboard"></span>
+                            <span class="suggestion-url" id="suggestion-url"></span>
+                        </div>
+                        <button type="button" class="btn primary" id="suggestion-download" data-i18n="download"></button>
+                        <button type="button" class="tb-btn small" id="suggestion-dismiss" data-icon="xmark"></button>
+                    </div>
+                </form>
+
+                <div class="tb-trailing">
+                    <button class="btn" id="post-download" data-show="browse" hidden>
+                        <span data-icon="arrowDown"></span><span data-i18n="download"></span>
+                    </button>
+                    <button class="tb-btn labeled" id="bulk-button" data-show="browse" hidden>
+                        <span data-icon="stack"></span><span data-i18n="downloadAll"></span>
+                    </button>
+                    <div class="bulk-run" id="bulk-run" data-show="browse" hidden>
+                        <span class="spinner"></span>
+                        <span class="num" id="bulk-count"></span>
+                        <button class="bulk-stop" id="bulk-stop" data-i18n="stop"></button>
+                    </div>
+                    <button class="tb-btn" id="open-folder" data-show="downloads" data-icon="folder" data-i18n-title="openFolder"></button>
+                    <button class="btn" id="clear-finished" data-show="downloads" data-i18n="clear" data-i18n-title="clearHint"></button>
+                </div>
+                <div class="load-bar" id="load-bar"></div>
+            </header>
+
+            <section class="view" id="view-browse">
+                <div class="webview-host" id="webview-host"></div>
+            </section>
+
+            <section class="view" id="view-downloads" tabindex="-1">
+                <div class="engine-banner" id="engine-banner" hidden>
+                    <span class="spinner" id="engine-spinner"></span>
+                    <span data-icon="warning" class="engine-warning" id="engine-warning"></span>
+                    <span id="engine-text"></span>
+                    <button class="btn" id="engine-retry" data-i18n="retry" hidden></button>
+                </div>
+                <div class="dl-list" id="dl-list" role="listbox"></div>
+                <div class="empty" id="dl-empty" hidden>
+                    <span data-icon="downloads" class="empty-icon"></span>
+                    <div class="empty-title" data-i18n="emptyTitle"></div>
+                    <div class="empty-body" data-i18n="emptyBody"></div>
+                </div>
+            </section>
+        </main>
+    </div>
+
+    <div class="viewer" id="viewer" hidden>
+        <div class="viewer-panel" role="dialog" aria-modal="true" aria-labelledby="vw-title">
+            <header class="vw-bar">
+                <button class="tb-btn" id="vw-close" data-icon="xmark" data-i18n-title="close"></button>
+                <div class="vw-heading">
+                    <span class="vw-title" id="vw-title"></span>
+                    <span class="vw-sub num" id="vw-sub"></span>
+                </div>
+                <div class="vw-tools">
+                    <div class="vw-pager" id="vw-pager" hidden>
+                        <button class="tb-btn" id="vw-prev" data-icon="chevronLeft" data-i18n-title="previous"></button>
+                        <span class="vw-count num" id="vw-count"></span>
+                        <button class="tb-btn" id="vw-next" data-icon="chevronRight" data-i18n-title="next"></button>
+                    </div>
+                    <button class="tb-btn" id="vw-reveal" data-icon="magnifier" data-i18n-title="showInFolder"></button>
+                    <button class="tb-btn" id="vw-external" data-icon="external" data-i18n-title="openExternally"></button>
+                </div>
+            </header>
+
+            <div class="vw-stage" id="vw-stage">
+                <video id="vw-video" preload="metadata" playsinline></video>
+                <img id="vw-image" alt="" draggable="false" hidden>
+                <div class="vw-missing" id="vw-missing" hidden>
+                    <span data-icon="warning"></span>
+                    <p data-i18n="fileMissing"></p>
+                </div>
+
+                <div class="vw-controls" id="vw-controls">
+                    <button class="vw-ctl" id="vw-play"></button>
+                    <span class="vw-time num" id="vw-elapsed">0:00</span>
+                    <input class="vw-range vw-scrub" id="vw-scrub" type="range" min="0" max="1000" value="0" step="1">
+                    <span class="vw-time num" id="vw-remaining">-0:00</span>
+                    <button class="vw-ctl" id="vw-mute"></button>
+                    <input class="vw-range vw-volume" id="vw-volume" type="range" min="0" max="100" value="100" step="1">
+                    <button class="vw-ctl" id="vw-full"></button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="menu" id="menu" role="menu" hidden></div>
+    <div class="hud" id="hud" role="status" aria-live="polite"></div>
+
+    <script src="../shared/i18n.js"></script>
+    <script src="../shared/icons.js"></script>
+    <script src="../shared/links.js"></script>
+    <script src="app.js"></script>
+</body>
+</html>

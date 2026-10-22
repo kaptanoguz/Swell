@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="UTF-8">
+    <meta http-equiv="Content-Security-Policy"
+        content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: https://pbs.twimg.com https://abs.twimg.com">
+    <title>Settings</title>
+    <link rel="stylesheet" href="../shared/base.css">
+    <link rel="stylesheet" href="settings.css">
+</head>
+
+<body>
+    <header class="titlebar drag">
+        <div class="traffic-lights" id="traffic-lights"></div>
+        <div class="window-title" id="window-title"></div>
+        <nav class="tabs" role="tablist">
+            <button class="tab" role="tab" data-tab="general"><span data-icon="gear"></span><span data-i18n="general"></span></button>
+            <button class="tab" role="tab" data-tab="accounts"><span data-icon="person"></span><span data-i18n="accounts"></span></button>
+            <button class="tab" role="tab" data-tab="about"><span data-icon="info"></span><span data-i18n="about"></span></button>
+        </nav>
+    </header>
+
+    <main class="pages">
+        <!-- General -->
+        <section class="page" data-page="general">
+            <h2 class="group-title" data-i18n="groupDownloads"></h2>
+            <div class="group">
+                <div class="row">
+                    <span class="row-label" data-i18n="saveTo"></span>
+                    <div class="row-control">
+                        <button class="path" id="download-dir"><span data-icon="folder"></span><span id="download-dir-name"></span></button>
+                        <button class="btn" id="choose-dir" data-i18n="change"></button>
+                    </div>
+                </div>
+                <div class="row">
+                    <span class="row-label" data-i18n="quality"></span>
+                    <select class="select" id="quality">
+                        <option value="best" data-i18n="qBest"></option>
+                        <option value="1080">1080p</option>
+                        <option value="720">720p</option>
+                        <option value="480">480p</option>
+                    </select>
+                </div>
+                <div class="row">
+                    <span class="row-label" data-i18n="concurrent"></span>
+                    <select class="select" id="concurrent">
+                        <option value="1">1</option><option value="2">2</option><option value="3">3</option>
+                        <option value="4">4</option><option value="5">5</option>
+                    </select>
+                </div>
+                <label class="row">
+                    <span class="row-label" data-i18n="skipDuplicates"></span>
+                    <input type="checkbox" class="switch" id="skipDuplicates">
+                </label>
+            </div>
+
+            <h2 class="group-title" data-i18n="groupApp"></h2>
+            <div class="group">
+                <label class="row">
+                    <span class="row-text">
+                        <span class="row-label" data-i18n="clipboard"></span>
+                        <span class="row-hint" data-i18n="clipboardHint"></span>
+                    </span>
+                    <input type="checkbox" class="switch" id="clipboard">
+                </label>
+                <label class="row">
+                    <span class="row-label" data-i18n="notify"></span>
+                    <input type="checkbox" class="switch" id="notify">
+                </label>
+                <div class="row">
+                    <span class="row-label" data-i18n="appearance"></span>
+                    <select class="select" id="theme">
+                        <option value="system" data-i18n="themeSystem"></option>
+                        <option value="light" data-i18n="themeLight"></option>
+                        <option value="dark" data-i18n="themeDark"></option>
+                    </select>
+                </div>
+                <div class="row">
+                    <span class="row-label" data-i18n="language"></span>
+                    <select class="select" id="language"></select>
+                </div>
+            </div>
+
+            <h2 class="group-title" data-i18n="groupPrivacy"></h2>
+            <div class="group">
+                <label class="row">
+                    <span class="row-text">
+                        <span class="row-label" data-i18n="lockOnLaunch"></span>
+                        <span class="row-hint" data-i18n="lockOnLaunchHint"></span>
+                    </span>
+                    <input type="checkbox" class="switch" id="lockEnabled">
+                </label>
+                <div class="row" id="password-row">
+                    <span class="row-label" data-i18n="password"></span>
+                    <button class="btn" id="change-password" data-i18n="changePassword"></button>
+                </div>
+            </div>
+        </section>
+
+        <!-- Accounts -->
+        <section class="page" data-page="accounts">
+            <p class="intro" data-i18n="accountsIntro"></p>
+            <div class="group list-group">
+                <div class="account-list" id="account-list" role="listbox"></div>
+                <div class="list-tools">
+                    <button class="list-tool" id="account-add" data-icon="plus" data-i18n-title="signInInApp"></button>
+                    <button class="list-tool" id="account-remove" data-icon="minus" data-i18n-title="removeAccount" disabled></button>
+                </div>
+            </div>
+
+            <h2 class="group-title" data-i18n="importTitle"></h2>
+            <div class="group">
+                <div class="row">
+                    <span class="row-hint wide" data-i18n="importHint"></span>
+                </div>
+                <div class="row">
+                    <select class="select" id="import-browser">
+                        <option value="chrome">Google Chrome</option>
+                        <option value="chromium">Chromium</option>
+                        <option value="brave">Brave</option>
+                        <option value="firefox">Firefox</option>
+                        <option value="edge">Microsoft Edge</option>
+                        <option value="vivaldi">Vivaldi</option>
+                        <option value="opera">Opera</option>
+                    </select>
+                    <div class="row-control">
+                        <span class="status" id="import-status"></span>
+                        <button class="btn" id="import" data-i18n="import"></button>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- About -->
+        <section class="page about" data-page="about">
+            <img class="app-icon" src="../../build/icon.png" alt="" draggable="false">
+            <h1 class="app-name">Social Video Utility</h1>
+            <p class="app-version num" id="app-version"></p>
+
+            <div class="group">
+                <div class="row">
+                    <span class="row-text">
+                        <span class="row-label" data-i18n="engine"></span>
+                        <span class="row-hint num" id="engine-version"></span>
+                    </span>
+                    <div class="row-control">
+                        <span class="status" id="engine-status"></span>
+                        <button class="btn" id="engine-update" data-i18n="checkUpdates"></button>
+                    </div>
+                </div>
+            </div>
+
+            <div class="legal">
+                <strong data-i18n="legalWarning"></strong>
+                <p data-i18n="legalText"></p>
+            </div>
+        </section>
+    </main>
+
+    <div class="sheet-backdrop" id="sheet" hidden>
+        <form class="sheet" id="sheet-form" autocomplete="off">
+            <h3 class="sheet-title" id="sheet-title"></h3>
+            <p class="sheet-text" id="sheet-text"></p>
+            <input type="password" class="text-field" id="pw-current" data-i18n-placeholder="currentPassword">
+            <input type="password" class="text-field" id="pw-new" data-i18n-placeholder="newPassword">
+            <input type="password" class="text-field" id="pw-confirm" data-i18n-placeholder="confirmPassword">
+            <div class="sheet-error" id="sheet-error" role="alert"></div>
+            <div class="sheet-buttons">
+                <button type="button" class="btn" id="sheet-cancel" data-i18n="cancel"></button>
+                <button type="submit" class="btn primary" id="sheet-ok"></button>
+            </div>
+        </form>
+    </div>
+
+    <script src="../shared/i18n.js"></script>
+    <script src="../shared/icons.js"></script>
+    <script src="settings.js"></script>
+</body>
+</html>

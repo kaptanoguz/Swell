@@ -1,116 +1,104 @@
-# 🎬 Social Video Utility
+<p align="center">
+  <img src="build/icon.png" width="128" alt="">
+</p>
 
-[![Release](https://img.shields.io/github/v/release/kaptanoguz/SocialVideoUtility?style=for-the-badge&color=6366f1)](https://github.com/kaptanoguz/SocialVideoUtility/releases)
-[![License](https://img.shields.io/github/license/kaptanoguz/SocialVideoUtility?style=for-the-badge&color=a855f7)](LICENSE)
-[![Downloads](https://img.shields.io/github/downloads/kaptanoguz/SocialVideoUtility/total?style=for-the-badge&color=00ba7c)](https://github.com/kaptanoguz/SocialVideoUtility/releases)
-[![Platform](https://img.shields.io/badge/Platform-Linux%20%7C%20Windows-blue?style=for-the-badge)](https://github.com/kaptanoguz/SocialVideoUtility/releases)
+<h1 align="center">Social Video Utility</h1>
 
-A **professional desktop application** for browsing, managing, and downloading social media video content. Built with **Electron** and **Python (yt-dlp)** with a sleek glassmorphism dark-mode UI.
+<p align="center">Browse X and save any post’s videos and photos with one click.</p>
 
 ---
 
-## 📸 Screenshots & Demo
+## Saving a post
 
-<p align="center">
-  <img src="screenshots/demo.gif" alt="Demo Animation" width="80%">
-  <br><em>🎬 Quick Demo — Browse, Download, Manage</em>
-</p>
+There are several ways to download, so use whichever is closest:
 
+- **In the feed:** every post with media gets a download button next to Share. It fills in as the download progresses and turns into a checkmark once the post is saved, including on later visits.
+- **Paste a link:** paste an X post link into the field at the top and the download starts immediately. Several links pasted at once are all queued.
+- **From the clipboard:** copy a link in any app and switch back. The app offers to download it.
+- **Right-click** any post link and choose *Download Linked Post*.
+- **Drag** a post link onto the window.
+- **Download All:** on a profile, search or timeline, save every video on screen, or let the app scroll and collect them for you.
 
-<p align="center">
-  <img src="screenshots/main-view.png" alt="Main Feed View" width="80%">
-  <br><em>📺 Main Feed — Browse & download videos with one click</em>
-</p>
+Posts with only photos are saved at original resolution. Multi-video posts are saved as numbered files. Posts you’ve already downloaded are recognised and skipped, and the app offers to reveal the existing file instead.
 
-<p align="center">
-  <img src="screenshots/downloads-view.png" alt="Downloads View" width="80%">
-  <br><em>📥 Downloads — Track all your downloaded videos</em>
-</p>
+## Features
 
-<p align="center">
-  <img src="screenshots/settings-view.png" alt="Settings View" width="80%">
-  <br><em>⚙️ Settings — Import cookies, manage accounts</em>
-</p>
+- Built-in player: watch videos and view photos without leaving the app, Quick Look style (select a download and press `Space`), with full screen and stepping between downloads
+- Download queue with live size, speed and time remaining; cancel, retry and *Show in Folder*
+- Several X accounts, each with its own isolated session; switch from the sidebar
+- Sign in inside the app, or import an existing session from Chrome, Firefox, Brave, Edge, Vivaldi or Opera
+- Light and dark appearance that follows the system
+- Native notifications and taskbar progress
+- English, Türkçe, Español, Italiano, Deutsch, 中文 and العربية
 
----
+## Keyboard shortcuts
 
-## ✨ Features
+| Action | Shortcut |
+| --- | --- |
+| Focus the link field | `Ctrl` `L` |
+| Download the link on the clipboard | `Ctrl` `Shift` `V` |
+| Browse / Downloads | `Ctrl` `1` / `Ctrl` `2` |
+| Settings | `Ctrl` `,` |
+| Back / Forward / Reload | `Alt` `←` / `Alt` `→` / `Ctrl` `R` |
+| Play the selected download / remove it | `Space` or `Enter` / `Delete` |
+| In the player: play-pause, seek 5 s, previous-next download | `Space`, `←` `→`, `↑` `↓` |
+| In the player: full screen, mute, close | `F`, `M`, `Esc` |
 
-| Feature | Description |
-|---------|-------------|
-| 🌐 **Integrated Browser** | Browse social media feeds directly within the app |
-| ⬇️ **One-Click Download** | Download any video with a single click from the tweet action bar |
-| 📦 **Bulk Download** | Download all videos from a user's profile page at once |
-| 🔍 **Duplicate Detection** | Automatically prevents re-downloading existing videos |
-| 🔔 **Toast Notifications** | Non-intrusive notifications — keep browsing while downloading |
-| 👥 **Multi-Account** | Switch between multiple accounts with isolated cookie sessions |
-| 🎨 **Glassmorphism UI** | Modern dark-mode design with smooth animations |
-| 🍪 **Chrome Cookie Import** | Import cookies directly from Chrome browser |
+On macOS use `⌘` instead of `Ctrl`.
 
-## 🚀 Quick Start
+## Install
 
-### Linux (Debian/Ubuntu)
+**Linux (Debian, Ubuntu, Mint):**
+
 ```bash
-# Download the .deb from releases page
-sudo dpkg -i social-video-utility_1.1.0_amd64.deb
-sudo apt-get install -f  # Install dependencies if needed
+sudo apt install ./social-video-utility_2.1.0_amd64.deb
 ```
 
-### Linux (AppImage — Universal)
+**Linux (AppImage):**
+
 ```bash
-chmod +x Social-Video-Utility-1.1.0.AppImage
-./Social-Video-Utility-1.1.0.AppImage
+chmod +x Social-Video-Utility-2.1.0.AppImage && ./Social-Video-Utility-2.1.0.AppImage
 ```
 
-### Windows (Portable)
-> Coming soon — download and run directly, no installation required.
+**Windows:** run `SocialVideoUtility-2.1.0-portable.exe`.
 
-### From Source
+Downloads are handled by [yt-dlp](https://github.com/yt-dlp/yt-dlp). On first launch the app fetches the latest release into its own data folder and keeps it updated, so there is nothing to install by hand. On Linux this needs `python3`, which is present on all mainstream distributions.
+
+## Build from source
+
 ```bash
 git clone https://github.com/kaptanoguz/SocialVideoUtility.git
 cd SocialVideoUtility
 npm install
-cd backend && pip install -r requirements.txt && cd ..
 npm start
 ```
 
-## 🛠️ Tech Stack
+Package with `npm run dist:linux` or `npm run dist:win`. On drives without symlink support (exFAT, FAT32), install with `npm install --no-bin-links`; the npm scripts don't rely on bin links.
 
-- **Frontend:** Electron, HTML5, CSS3 (Glassmorphism), Vanilla JavaScript
-- **Backend:** Python 3, Flask, yt-dlp
-- **Packaging:** electron-builder (.deb, AppImage)
-- **Dependencies:** ffmpeg, python3, pip
+### Project layout
 
-## 📋 How It Works
+```
+main/            Electron main process
+  main.js        windows, menus, IPC
+  downloader.js  download queue (drives yt-dlp, falls back to photos)
+  engine.js      finds, installs and updates yt-dlp
+  accounts.js    one persistent session per account, browser import
+  store.js       JSON settings and history
+src/
+  app/           main window
+  settings/      Settings window
+  preload/       bridges for the windows and for the X page
+  shared/        strings, icons, link parsing, design tokens
+```
 
-1. **Browse** — Navigate social media feeds using the integrated browser
-2. **Click** — Hit the download button on any tweet with video content
-3. **Download** — Videos are saved to `~/Downloads/SocialVideoUtility/`
-4. **Bulk** — Visit a user's profile and click "Tümünü İndir" to grab all videos
+Settings, accounts and download history are stored in the app’s data folder (`~/.config/Social Video Utility` on Linux).
 
-## 🔄 What's New in v1.1.0
+## Legal notice
 
-- 🗑️ Removed right panel for a cleaner, wider UI
-- 🔍 Duplicate download detection (3-layer check)
-- 📦 Bulk download from user profile pages (scans visible tweets for videos)
-- 🔔 Toast notifications — downloads run in background (3-second auto-dismiss)
-- 📦 AppImage support for Linux
-- 🧹 Cleaned backend (removed unused endpoints)
+This software is for personal and educational use. You are responsible for following the terms of service of the platforms you use and the copyright of the content you download. It is provided as is, without warranty.
 
-## ⚠️ Legal Disclaimer
+*Bu yazılım kişisel ve eğitim amaçlı kullanım içindir. Kullandığınız platformların kullanım koşullarına ve indirdiğiniz içeriklerin telif haklarına uymak sizin sorumluluğunuzdadır. Yazılım olduğu gibi, hiçbir garanti olmaksızın sunulur.*
 
-**English:**
-This software is provided for educational and personal use only. The developer does not encourage or facilitate any activity that violates the Terms of Service of any social media platform. Users are solely responsible for compliance with platform policies and copyright laws regarding the content they access or download. This tool is provided "as is" without any warranty.
+## License
 
-**Türkçe:**
-Bu yazılım sadece eğitim ve kişisel kullanım amacıyla geliştirilmiştir. Sosyal medya platformlarının kullanım koşullarını ihlal eden eylemlerden geliştirici sorumlu tutulamaz. İçeriklerin telif hakları ve platform politikalarına uyum konusundaki tüm sorumluluk kullanıcıya aittir. Bu araç "olduğu gibi" sunulmaktadır ve herhangi bir garanti içermez.
-
-## 📄 License
-
-This project is licensed under the MIT License — see the [LICENSE](LICENSE) file for details.
-
----
-
-<p align="center">
-  Made with ❤️ by <a href="https://github.com/kaptanoguz">kaptanoguz</a>
-</p>
+MIT. See [LICENSE](LICENSE).

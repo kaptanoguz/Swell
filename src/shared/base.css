@@ -1,0 +1,159 @@
+/* Inter with its optical-size axis: the closest freely licensed match for SF Pro. */
+@import url("../../node_modules/@fontsource-variable/inter/opsz.css");
+
+/* ---- Tokens: macOS system colours (light / dark) ---------------------- */
+
+:root {
+    color-scheme: light dark;
+    --font: "SF Pro Text", -apple-system, BlinkMacSystemFont, "Inter Variable", "Segoe UI Variable Text", system-ui, sans-serif;
+
+    --accent: #007aff;
+    --accent-pressed: #0062cc;
+    --accent-soft: rgba(0, 122, 255, .12);
+    --green: #28cd41;
+    --red: #ff3b30;
+    --orange: #ff9500;
+
+    --label: rgba(0, 0, 0, .85);
+    --label-2: rgba(0, 0, 0, .5);
+    --label-3: rgba(0, 0, 0, .26);
+    --separator: rgba(0, 0, 0, .1);
+    --fill: rgba(0, 0, 0, .05);
+    --fill-2: rgba(0, 0, 0, .075);
+    --fill-3: rgba(0, 0, 0, .11);
+
+    --window: #ffffff;
+    --sidebar: #ececee;
+    --control: #ffffff;
+    --control-edge: rgba(0, 0, 0, .14);
+    --control-shadow: 0 0 0 .5px var(--control-edge), 0 .5px 1.5px rgba(0, 0, 0, .1);
+    --popover: #ffffff;
+    --popover-shadow: 0 0 0 .5px rgba(0, 0, 0, .12), 0 12px 32px rgba(0, 0, 0, .16), 0 2px 6px rgba(0, 0, 0, .06);
+    --knob-shadow: 0 0 0 .5px rgba(0, 0, 0, .06), 0 1px 2.5px rgba(0, 0, 0, .25);
+}
+
+@media (prefers-color-scheme: dark) {
+    :root {
+        --accent: #0a84ff;
+        --accent-pressed: #409cff;
+        --accent-soft: rgba(10, 132, 255, .2);
+        --green: #32d74b;
+        --red: #ff453a;
+        --orange: #ff9f0a;
+
+        --label: rgba(255, 255, 255, .86);
+        --label-2: rgba(255, 255, 255, .55);
+        --label-3: rgba(255, 255, 255, .25);
+        --separator: rgba(255, 255, 255, .1);
+        --fill: rgba(255, 255, 255, .06);
+        --fill-2: rgba(255, 255, 255, .09);
+        --fill-3: rgba(255, 255, 255, .14);
+
+        --window: #1e1e1e;
+        --sidebar: #2a2a2b;
+        --control: rgba(255, 255, 255, .12);
+        --control-edge: rgba(255, 255, 255, .06);
+        --control-shadow: 0 0 0 .5px var(--control-edge), 0 .5px 1px rgba(0, 0, 0, .3);
+        --popover: #2c2c2e;
+        --popover-shadow: 0 0 0 .5px rgba(255, 255, 255, .12), 0 12px 32px rgba(0, 0, 0, .45);
+    }
+}
+
+/* ---- Base --------------------------------------------------------------- */
+
+* { box-sizing: border-box; }
+
+html, body {
+    margin: 0;
+    height: 100%;
+    overflow: hidden;
+    background: var(--window);
+    color: var(--label);
+    font: 13px/1.38 var(--font);
+    letter-spacing: -.003em;
+    -webkit-font-smoothing: antialiased;
+    user-select: none;
+    cursor: default;
+}
+
+button, input, select { font: inherit; color: inherit; letter-spacing: inherit; }
+button { cursor: default; }
+input { user-select: text; }
+[hidden] { display: none !important; }
+.icon { display: block; flex: none; }
+.num { font-variant-numeric: tabular-nums; }
+
+.drag { -webkit-app-region: drag; }
+.drag button, .drag input, .drag select, .drag a, .nodrag { -webkit-app-region: no-drag; }
+
+:focus { outline: none; }
+:focus-visible { outline: none; box-shadow: 0 0 0 3.5px color-mix(in srgb, var(--accent) 45%, transparent); }
+
+::-webkit-scrollbar { width: 11px; height: 11px; }
+::-webkit-scrollbar-thumb { background: var(--label-3); border: 3px solid transparent; border-radius: 6px; background-clip: padding-box; }
+::-webkit-scrollbar-thumb:hover { background-color: var(--label-2); }
+::-webkit-scrollbar-track { background: transparent; }
+
+/* ---- Window controls ---------------------------------------------------- */
+
+.traffic-lights { display: flex; gap: 8px; padding: 0 8px 0 20px; align-items: center; }
+.platform-darwin .traffic-lights { visibility: hidden; }
+.tl {
+    width: 12px; height: 12px; padding: 0; border: 0; border-radius: 50%;
+    display: grid; place-items: center; color: transparent;
+    box-shadow: inset 0 0 0 .5px rgba(0, 0, 0, .14);
+}
+.tl svg { width: 8px; height: 8px; }
+.tl-close { background: #ff5f57; }
+.tl-min { background: #febc2e; }
+.tl-max { background: #28c840; }
+.traffic-lights:hover .tl { color: rgba(0, 0, 0, .55); }
+.tl:active { filter: brightness(.85); }
+.window-inactive .traffic-lights:not(:hover) .tl,
+.tl:disabled { background: var(--fill-3); box-shadow: inset 0 0 0 .5px var(--separator); color: transparent !important; }
+
+/* ---- Controls ----------------------------------------------------------- */
+
+.btn {
+    height: 24px; padding: 0 11px; border: 0; border-radius: 6px;
+    display: inline-flex; align-items: center; justify-content: center; gap: 5px;
+    background: var(--control); box-shadow: var(--control-shadow);
+    font-size: 13px; white-space: nowrap;
+}
+.btn:active { background: var(--fill-3); }
+.btn:disabled { color: var(--label-3); }
+.btn.primary { background: var(--accent); color: #fff; box-shadow: inset 0 .5px 0 rgba(255, 255, 255, .2), 0 .5px 1.5px rgba(0, 0, 0, .15); }
+.btn.primary:active { background: var(--accent-pressed); }
+.btn.primary:disabled { background: var(--fill-3); color: var(--label-3); box-shadow: none; }
+.btn .icon { width: 15px; height: 15px; }
+
+.select {
+    -webkit-appearance: none; appearance: none;
+    height: 24px; padding: 0 26px 0 9px; border: 0; border-radius: 6px;
+    background: var(--control) no-repeat right 5px center / 16px;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect x='1.5' y='1.5' width='13' height='13' rx='4' fill='%23007aff'/%3E%3Cpath d='M5.5 6.6 8 4.3l2.5 2.3M5.5 9.4 8 11.7l2.5-2.3' fill='none' stroke='white' stroke-width='1.3' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+    box-shadow: var(--control-shadow);
+    font-size: 13px;
+}
+.select option { background: var(--popover); color: var(--label); }
+
+.switch {
+    -webkit-appearance: none; appearance: none; margin: 0;
+    position: relative; width: 32px; height: 19px; border-radius: 10px; flex: none;
+    background: var(--fill-3); box-shadow: inset 0 0 0 .5px var(--separator);
+    transition: background-color .18s ease;
+}
+.switch::after {
+    content: ""; position: absolute; top: 1.5px; left: 1.5px; width: 16px; height: 16px; border-radius: 50%;
+    background: #fff; box-shadow: var(--knob-shadow);
+    transition: transform .18s cubic-bezier(.3, .7, .4, 1);
+}
+.switch:checked { background: var(--accent); box-shadow: none; }
+.switch:checked::after { transform: translateX(13px); }
+.switch:focus-visible { box-shadow: 0 0 0 3.5px color-mix(in srgb, var(--accent) 45%, transparent); }
+
+.avatar {
+    width: 20px; height: 20px; border-radius: 50%; flex: none; object-fit: cover;
+    background: var(--fill-3); display: grid; place-items: center;
+    color: var(--label-2); font-size: 10px; font-weight: 600; overflow: hidden;
+}
