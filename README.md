@@ -2,7 +2,7 @@
   <img src="build/icon.png" width="128" alt="">
 </p>
 
-<h1 align="center">Social Video Utility</h1>
+<h1 align="center">Swell</h1>
 
 <p align="center">Browse X and save any post’s videos and photos with one click.</p>
 
