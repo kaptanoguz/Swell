@@ -50,10 +50,20 @@ class Accounts extends EventEmitter {
         this.store = store;
         this.tmpDir = tmpDir;
         if (!store.get('activePartition')) store.set({ activePartition: Accounts.newPartition() });
+        this.cleanupTmp();
     }
 
     static newPartition() {
-        return `persist:svu-${crypto.randomBytes(5).toString('hex')}`;
+        return `persist:swell-${crypto.randomBytes(5).toString('hex')}`;
+    }
+
+    async cleanupTmp() {
+        try {
+            const entries = await fs.promises.readdir(this.tmpDir);
+            await Promise.all(entries
+                .filter((name) => /^(?:cookies|import)-.*\.txt$/.test(name))
+                .map((name) => fs.promises.rm(path.join(this.tmpDir, name), { force: true })));
+        } catch { /* tmpDir may not exist yet */ }
     }
 
     get activePartition() {
@@ -131,26 +141,38 @@ class Accounts extends EventEmitter {
         const all = await session.fromPartition(partition).cookies.get({});
         const cookies = all.filter((c) => isXDomain(c.domain));
         if (!hasSession(cookies)) return null;
-        fs.mkdirSync(this.tmpDir, { recursive: true, mode: 0o700 });
+        await fs.promises.mkdir(this.tmpDir, { recursive: true, mode: 0o700 });
         const file = path.join(this.tmpDir, `cookies-${crypto.randomBytes(6).toString('hex')}.txt`);
-        fs.writeFileSync(file, toNetscape(cookies), { mode: 0o600 });
+        await fs.promises.writeFile(file, toNetscape(cookies), { mode: 0o600 });
         return file;
     }
 
     /** Copies an X session from an installed browser into a new account. */
     async importFromBrowser(engine, browser) {
-        fs.mkdirSync(this.tmpDir, { recursive: true, mode: 0o700 });
+        await fs.promises.mkdir(this.tmpDir, { recursive: true, mode: 0o700 });
         const file = path.join(this.tmpDir, `import-${crypto.randomBytes(6).toString('hex')}.txt`);
         let stderr = '';
         try {
             await new Promise((resolve) => {
                 // Without a URL yt-dlp exits early, but still writes the browser's cookies to --cookies.
                 const child = engine.spawn(['--cookies-from-browser', browser, '--cookies', file]);
+                let done = false;
+                const finish = () => {
+                    if (done) return;
+                    done = true;
+                    clearTimeout(timer);
+                    resolve();
+                };
+                const timer = setTimeout(() => {
+                    stderr += '\nERROR: Timed out reading browser cookies';
+                    try { child.kill(); } catch { /* ignore */ }
+                    finish();
+                }, 30000);
                 child.stderr.on('data', (d) => { stderr += d; });
-                child.on('error', resolve);
-                child.on('close', resolve);
+                child.on('error', finish);
+                child.on('close', finish);
             });
-            const text = fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : '';
+            const text = await fs.promises.readFile(file, 'utf8').catch(() => '');
             const cookies = parseNetscape(text).filter((c) => isXDomain(c.domain));
             if (!hasSession(cookies)) {
                 const detail = (stderr.match(/ERROR: (.+)/) || [])[1];
@@ -158,7 +180,7 @@ class Accounts extends EventEmitter {
             }
             const partition = Accounts.newPartition();
             const ses = session.fromPartition(partition);
-            for (const c of cookies) {
+            await Promise.all(cookies.map((c) => {
                 const host = c.domain.replace(/^\./, '');
                 const cookie = {
                     url: `https://${host}${c.path}`,
@@ -170,12 +192,12 @@ class Accounts extends EventEmitter {
                 };
                 if (c.domain.startsWith('.')) cookie.domain = c.domain;
                 if (c.expirationDate > 0) cookie.expirationDate = c.expirationDate;
-                await ses.cookies.set(cookie).catch(() => {});
-            }
+                return ses.cookies.set(cookie).catch(() => {});
+            }));
             this.setActive(partition);
             return { ok: true };
         } finally {
-            fs.rmSync(file, { force: true });
+            await fs.promises.rm(file, { force: true }).catch(() => {});
         }
     }
 }

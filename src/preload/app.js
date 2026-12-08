@@ -14,7 +14,7 @@ const EVENTS = new Set([
     'jobs:job', 'jobs:removed', 'jobs:reset', 'clipboard:offer', 'enqueue:result', 'menu:command',
 ]);
 
-contextBridge.exposeInMainWorld('svu', {
+contextBridge.exposeInMainWorld('swell', {
     platform: process.platform,
     invoke(channel, ...args) {
         if (!INVOKE.has(channel)) throw new Error(`Unknown channel ${channel}`);

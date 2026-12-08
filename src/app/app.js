@@ -1,6 +1,6 @@
 'use strict';
 
-const api = window.svu;
+const api = window.swell;
 const $ = (sel, root = document) => root.querySelector(sel);
 const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -25,12 +25,14 @@ const state = {
     bulkVisible: [],
 };
 const t = (key, vars) => state.t(key, vars);
+const fmtCache = new Map();
 
 // ---- strings & icons ------------------------------------------------------
 
 function setLanguage(lang) {
     state.lang = lang;
     state.t = I18N.translator(lang);
+    fmtCache.clear();
     document.documentElement.lang = lang;
     document.documentElement.dir = I18N.isRTL(lang) ? 'rtl' : 'ltr';
 }
@@ -54,7 +56,13 @@ function fillIcons(root = document) {
 
 const fmt = {
     unit(value, unit, digits) {
-        return new Intl.NumberFormat(state.lang, { style: 'unit', unit, unitDisplay: 'short', maximumFractionDigits: digits }).format(value);
+        const key = `u:${state.lang}:${unit}:${digits}`;
+        let nf = fmtCache.get(key);
+        if (!nf) {
+            nf = new Intl.NumberFormat(state.lang, { style: 'unit', unit, unitDisplay: 'short', maximumFractionDigits: digits });
+            fmtCache.set(key, nf);
+        }
+        return nf.format(value);
     },
     bytes(n, perSecond = false) {
         if (!n && n !== 0) return '';
@@ -69,8 +77,15 @@ const fmt = {
     },
     when(ts) {
         const d = new Date(ts);
-        const today = new Date().toDateString() === d.toDateString();
-        return new Intl.DateTimeFormat(state.lang, today ? { timeStyle: 'short' } : { dateStyle: 'medium' }).format(d);
+        const now = new Date();
+        const today = d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth() && d.getDate() === now.getDate();
+        const key = `d:${state.lang}:${today ? 't' : 'd'}`;
+        let df = fmtCache.get(key);
+        if (!df) {
+            df = new Intl.DateTimeFormat(state.lang, today ? { timeStyle: 'short' } : { dateStyle: 'medium' });
+            fmtCache.set(key, df);
+        }
+        return df.format(d);
     },
 };
 
@@ -177,7 +192,7 @@ function sendGuestConfig() {
     [...state.jobs.values()].sort((a, b) => a.createdAt - b.createdAt).forEach((j) => {
         states[j.tweetId] = { state: guestState(j), progress: j.progress || 0 };
     });
-    guest('svu:config', {
+    guest('swell:config', {
         strings: { download: t('download'), downloading: t('statusPreparing'), downloaded: t('alreadyDownloaded'), failed: t('errGeneric') },
         states,
     });
@@ -218,7 +233,7 @@ function reportResults(results, items = [], source) {
     results.forEach((r, i) => {
         if (r.status !== 'duplicate') return;
         const post = Links.parsePost(r.url || items[i]?.url);
-        if (post) guest('svu:state', { id: post.id, state: 'done', progress: 1 });
+        if (post) guest('swell:state', { id: post.id, state: 'done', progress: 1 });
     });
     const showDownloads = { label: t('show'), run: () => switchView('downloads') };
 
@@ -344,78 +359,176 @@ function metaOf(job) {
     }
 }
 
-function rowHTML(job) {
-    const thumb = job.thumbnail
-        ? `<img src="${esc(job.thumbnail)}" alt="" loading="lazy" draggable="false">`
-        : Icons.svg(job.kind === 'photo' ? 'photo' : 'film');
-    const count = job.status === 'done' && job.files.length > 1 ? `<span class="dl-count num">${job.files.length}</span>` : '';
-    const active = ACTIVE.has(job.status);
-    const bar = active
-        ? `<div class="dl-bar${job.status === 'downloading' && job.progress ? '' : ' indeterminate'}"><span style="width:${job.status === 'downloading' ? Math.round(job.progress * 1000) / 10 : 30}%"></span></div>`
-        : '';
-    let action = '';
-    if (active) action = `<button class="dl-act" data-act="cancel" title="${esc(t('cancel'))}">${Icons.svg('xmark')}</button>`;
-    else if (job.status === 'done') action = `<button class="dl-act" data-act="reveal" title="${esc(t('showInFolder'))}">${Icons.svg('magnifier')}</button>`;
-    else action = `<button class="dl-act" data-act="retry" title="${esc(t('retry'))}">${Icons.svg('retry')}</button>`;
-    const metaTitle = job.status === 'failed' && job.errorDetail ? ` title="${esc(job.errorDetail)}"` : '';
+function createRow(job) {
+    const row = document.createElement('div');
+    row.id = `job-${job.id}`;
+    row.className = 'dl-row';
+    row.setAttribute('role', 'option');
+    row.dataset.id = job.id;
 
-    const playAttrs = job.status === 'done' && job.files.length
-        ? ` data-act="play" title="${esc(t(job.kind === 'photo' ? 'view' : 'play'))}"` : '';
-    return `
-        <div class="dl-thumb"${playAttrs}>${thumb}${count}</div>
-        <div class="dl-body">
-            <div class="dl-title">${esc(titleOf(job))}</div>
-            ${bar}
-            <div class="dl-meta num${job.status === 'failed' ? ' error' : ''}"${metaTitle}>${esc(metaOf(job))}</div>
-        </div>
-        <div class="dl-actions">${action}</div>`;
+    const thumb = document.createElement('div');
+    thumb.className = 'dl-thumb';
+
+    const body = document.createElement('div');
+    body.className = 'dl-body';
+
+    const title = document.createElement('div');
+    title.className = 'dl-title';
+
+    const bar = document.createElement('div');
+    bar.className = 'dl-bar';
+    bar.hidden = true;
+    const barFill = document.createElement('span');
+    bar.appendChild(barFill);
+
+    const meta = document.createElement('div');
+    meta.className = 'dl-meta num';
+
+    body.append(title, bar, meta);
+
+    const actions = document.createElement('div');
+    actions.className = 'dl-actions';
+
+    row.append(thumb, body, actions);
+    row._els = { thumb, title, bar, barFill, meta, actions };
+    return row;
 }
 
-function renderRow(job) {
+function renderRow(job, mount = true) {
     const list = $('#dl-list');
     let row = document.getElementById(`job-${job.id}`);
-    if (!row) {
-        row = document.createElement('div');
-        row.id = `job-${job.id}`;
-        row.className = 'dl-row';
-        row.setAttribute('role', 'option');
-        row.dataset.id = job.id;
+    if (!row) row = createRow(job);
+    const els = row._els;
+
+    const countNum = job.status === 'done' && job.files.length > 1 ? job.files.length : 0;
+    const thumbKey = `${job.thumbnail || ''}|${job.kind || ''}|${countNum}`;
+    if (row._thumbKey !== thumbKey) {
+        row._thumbKey = thumbKey;
+        const thumb = job.thumbnail
+            ? `<img src="${esc(job.thumbnail)}" alt="" loading="lazy" draggable="false">`
+            : Icons.svg(job.kind === 'photo' ? 'photo' : 'film');
+        const count = countNum ? `<span class="dl-count num">${countNum}</span>` : '';
+        els.thumb.innerHTML = thumb + count;
     }
-    const html = rowHTML(job);
-    if (row._html !== html) {
-        row.innerHTML = html;
-        row._html = html;
+
+    const playTitleKey = job.status === 'done' && job.files.length ? (job.kind === 'photo' ? 'view' : 'play') : '';
+    const playKey = `${playTitleKey}|${state.lang}`;
+    if (row._playKey !== playKey) {
+        row._playKey = playKey;
+        if (playTitleKey) {
+            els.thumb.dataset.act = 'play';
+            els.thumb.title = t(playTitleKey);
+        } else {
+            delete els.thumb.dataset.act;
+            els.thumb.removeAttribute('title');
+        }
     }
-    // Keep newest first: an entry that was re-queued moves to the top.
-    const sorted = [...state.jobs.values()].sort((a, b) => b.createdAt - a.createdAt);
-    const index = sorted.findIndex((j) => j.id === job.id);
-    const next = sorted[index + 1] && document.getElementById(`job-${sorted[index + 1].id}`);
-    if (row.parentNode !== list || (next && row.nextSibling !== next) || (!next && row !== list.lastElementChild)) {
-        list.insertBefore(row, next || null);
+
+    const titleText = titleOf(job);
+    if (row._title !== titleText) {
+        row._title = titleText;
+        els.title.textContent = titleText;
     }
+
+    const active = ACTIVE.has(job.status);
+    els.bar.hidden = !active;
+    if (active) {
+        const det = job.status === 'downloading' && job.progress;
+        els.bar.classList.toggle('indeterminate', !det);
+        const width = det ? `${Math.round(job.progress * 1000) / 10}%` : '30%';
+        if (row._barWidth !== width) {
+            row._barWidth = width;
+            els.barFill.style.width = width;
+        }
+    } else {
+        row._barWidth = null;
+    }
+
+    const metaText = metaOf(job);
+    if (row._metaText !== metaText) {
+        row._metaText = metaText;
+        els.meta.textContent = metaText;
+    }
+    const isErr = job.status === 'failed';
+    if (row._isErr !== isErr) {
+        row._isErr = isErr;
+        els.meta.classList.toggle('error', isErr);
+    }
+    const metaTitle = isErr && job.errorDetail ? job.errorDetail : '';
+    if (row._metaTitle !== metaTitle) {
+        row._metaTitle = metaTitle;
+        if (metaTitle) els.meta.title = metaTitle;
+        else els.meta.removeAttribute('title');
+    }
+
+    const actType = active ? 'cancel' : job.status === 'done' ? 'reveal' : 'retry';
+    const actKey = `${actType}|${state.lang}`;
+    if (row._actKey !== actKey) {
+        row._actKey = actKey;
+        const icon = actType === 'cancel' ? 'xmark' : actType === 'reveal' ? 'magnifier' : 'retry';
+        const titleKey = actType === 'cancel' ? 'cancel' : actType === 'reveal' ? 'showInFolder' : 'retry';
+        els.actions.innerHTML = `<button class="dl-act" data-act="${actType}" title="${esc(t(titleKey))}">${Icons.svg(icon)}</button>`;
+    }
+
+    row.classList.toggle('selected', job.id === state.selected);
+
+    const createdAt = Number(job.createdAt) || 0;
+    if (mount) {
+        if (row.parentNode !== list || Number(row.dataset.createdAt) !== createdAt) {
+            row.dataset.createdAt = String(createdAt);
+            let before = null;
+            for (const child of list.children) {
+                if (child !== row && Number(child.dataset.createdAt) <= createdAt) {
+                    before = child;
+                    break;
+                }
+            }
+            list.insertBefore(row, before);
+        }
+    } else {
+        row.dataset.createdAt = String(createdAt);
+    }
+    return row;
 }
 
 function renderList() {
-    $('#dl-list').textContent = '';
-    [...state.jobs.values()].sort((a, b) => b.createdAt - a.createdAt).forEach(renderRow);
+    const list = $('#dl-list');
+    const sorted = [...state.jobs.values()].sort((a, b) => b.createdAt - a.createdAt);
+    const frag = document.createDocumentFragment();
+    for (const job of sorted) frag.appendChild(renderRow(job, false));
+    list.replaceChildren(frag);
     updateSummary();
 }
 
 function updateSummary() {
-    const jobs = [...state.jobs.values()];
-    const active = jobs.filter((j) => ACTIVE.has(j.status));
-    $('#dl-empty').hidden = jobs.length > 0;
-    $('#downloads-subtitle').textContent = active.length
-        ? t('activeCount', { n: active.length })
-        : jobs.length ? t('itemCount', { n: jobs.length }) : '';
-    $('#clear-finished').disabled = jobs.length === active.length;
+    let total = 0;
+    let activeCount = 0;
+    let progressSum = 0;
+    for (const j of state.jobs.values()) {
+        total++;
+        if (ACTIVE.has(j.status)) {
+            activeCount++;
+            progressSum += j.progress || 0;
+        }
+    }
+    $('#dl-empty').hidden = total > 0;
+    $('#downloads-subtitle').textContent = activeCount
+        ? t('activeCount', { n: activeCount })
+        : total ? t('itemCount', { n: total }) : '';
+    $('#clear-finished').disabled = total === activeCount;
 
     const ring = $('#sidebar-progress');
-    ring.hidden = !active.length;
-    if (active.length) {
-        const p = active.reduce((s, j) => s + (j.progress || 0), 0) / active.length;
-        ring.innerHTML = `<svg viewBox="0 0 16 16" width="15" height="15"><circle class="track" cx="8" cy="8" r="6.3"/><circle class="bar" cx="8" cy="8" r="6.3" pathLength="100" stroke-dasharray="${Math.max(4, p * 100)} 100" transform="rotate(-90 8 8)"/></svg>`;
-        ring.title = t('activeCount', { n: active.length });
+    ring.hidden = !activeCount;
+    if (activeCount) {
+        const p = progressSum / activeCount;
+        const dash = `${Math.max(4, p * 100)} 100`;
+        const bar = ring.querySelector('.bar');
+        if (!bar) {
+            ring.innerHTML = `<svg viewBox="0 0 16 16" width="15" height="15"><circle class="track" cx="8" cy="8" r="6.3"/><circle class="bar" cx="8" cy="8" r="6.3" pathLength="100" stroke-dasharray="${dash}" transform="rotate(-90 8 8)"/></svg>`;
+        } else {
+            bar.setAttribute('stroke-dasharray', dash);
+        }
+        ring.title = t('activeCount', { n: activeCount });
     }
 }
 
@@ -423,14 +536,19 @@ function onJob(job) {
     state.jobs.set(job.id, job);
     renderRow(job);
     updateSummary();
-    guest('svu:state', { id: job.tweetId, state: guestState(job), progress: job.progress || 0 });
+    guest('swell:state', { id: job.tweetId, state: guestState(job), progress: job.progress || 0 });
 }
 
 function select(id) {
+    if (state.selected && state.selected !== id) {
+        document.getElementById(`job-${state.selected}`)?.classList.remove('selected');
+    }
     state.selected = id;
-    $$('.dl-row').forEach((r) => r.classList.toggle('selected', r.dataset.id === id));
     const row = id && document.getElementById(`job-${id}`);
-    if (row) row.scrollIntoView({ block: 'nearest' });
+    if (row) {
+        row.classList.add('selected');
+        row.scrollIntoView({ block: 'nearest' });
+    }
 }
 
 function runAction(act, job) {
@@ -521,7 +639,14 @@ function setupList() {
 // ---- viewer (in-app playback) -------------------------------------------------------------------
 
 const VIDEO_FILE = /\.(mp4|m4v|mov|webm|mkv)$/i;
-const viewer = { jobId: null, index: 0, idleTimer: null, scrubbing: false, frame: 0 };
+const viewer = { jobId: null, index: 0, idleTimer: null, scrubbing: false, frame: 0, els: null, lastElapsed: '', lastRemaining: '', lastScrub: -1 };
+const vw = () => viewer.els || (viewer.els = {
+    root: $('#viewer'), stage: $('#vw-stage'), video: $('#vw-video'), image: $('#vw-image'),
+    missing: $('#vw-missing'), controls: $('#vw-controls'), title: $('#vw-title'), sub: $('#vw-sub'),
+    pager: $('#vw-pager'), count: $('#vw-count'), prev: $('#vw-prev'), next: $('#vw-next'),
+    elapsed: $('#vw-elapsed'), remaining: $('#vw-remaining'), scrub: $('#vw-scrub'),
+    play: $('#vw-play'), mute: $('#vw-mute'), volume: $('#vw-volume'), full: $('#vw-full'),
+});
 
 const clock = (s) => {
     const t = Math.max(0, Math.floor(Number.isFinite(s) ? s : 0));
@@ -537,8 +662,10 @@ const currentFile = () => state.jobs.get(viewer.jobId)?.files[viewer.index];
 
 function storedVolume() {
     try {
-        const v = Number(localStorage.getItem('svu-volume'));
-        return Number.isFinite(v) && localStorage.getItem('svu-volume') !== null ? v : 1;
+        const raw = localStorage.getItem('swell-volume') ?? localStorage.getItem('svu-volume');
+        if (raw === null) return 1;
+        const v = Number(raw);
+        return Number.isFinite(v) ? v : 1;
     } catch { return 1; }
 }
 
@@ -548,7 +675,7 @@ function openViewer(id, index = 0) {
     closeMenu();
     viewer.jobId = id;
     viewer.index = Math.min(index, job.files.length - 1);
-    $('#viewer').hidden = false;
+    vw().root.hidden = false;
     select(id);
     showItem();
 }
@@ -556,13 +683,11 @@ function openViewer(id, index = 0) {
 function showItem() {
     const job = state.jobs.get(viewer.jobId);
     const file = job.files[viewer.index];
-    const video = $('#vw-video');
-    const image = $('#vw-image');
-    const stage = $('#vw-stage');
+    const { video, image, stage, missing, title, sub, pager, count, prev, next } = vw();
     const isVideo = VIDEO_FILE.test(file);
-    const src = `svu-media://job/${job.id}/${viewer.index}?v=${job.finishedAt || 0}`;
+    const src = `swell-media://job/${job.id}/${viewer.index}?v=${job.finishedAt || 0}`;
 
-    $('#vw-missing').hidden = true;
+    missing.hidden = true;
     stage.classList.toggle('photo', !isVideo);
     video.hidden = !isVideo;
     image.hidden = isVideo;
@@ -576,19 +701,22 @@ function showItem() {
         image.src = src;
     }
 
-    $('#vw-title').textContent = titleOf(job);
-    $('#vw-sub').textContent = [handleOf(job), job.size ? fmt.bytes(job.size) : ''].filter(Boolean).join(' · ');
+    title.textContent = titleOf(job);
+    sub.textContent = [handleOf(job), job.size ? fmt.bytes(job.size) : ''].filter(Boolean).join(' · ');
     const n = job.files.length;
-    $('#vw-pager').hidden = n < 2;
-    $('#vw-count').textContent = `${viewer.index + 1} / ${n}`;
-    $('#vw-prev').disabled = viewer.index === 0;
-    $('#vw-next').disabled = viewer.index === n - 1;
+    pager.hidden = n < 2;
+    count.textContent = `${viewer.index + 1} / ${n}`;
+    prev.disabled = viewer.index === 0;
+    next.disabled = viewer.index === n - 1;
+    viewer.lastElapsed = '';
+    viewer.lastRemaining = '';
+    viewer.lastScrub = -1;
     syncControls();
     wake();
 }
 
 function stopVideo() {
-    const video = $('#vw-video');
+    const { video } = vw();
     video.pause();
     video.removeAttribute('src');
     video.load();
@@ -598,10 +726,14 @@ function closeViewer() {
     if (!viewerOpen()) return;
     if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
     stopVideo();
-    $('#vw-image').removeAttribute('src');
-    $('#viewer').hidden = true;
+    const { image, root } = vw();
+    image.removeAttribute('src');
+    root.hidden = true;
     viewer.jobId = null;
-    cancelAnimationFrame(viewer.frame);
+    if (viewer.frame) {
+        cancelAnimationFrame(viewer.frame);
+        viewer.frame = 0;
+    }
     clearTimeout(viewer.idleTimer);
     if (state.view === 'downloads') $('#view-downloads').focus({ preventScroll: true });
 }
@@ -627,33 +759,41 @@ function setFill(input, fraction) {
 }
 
 function syncTime() {
-    const video = $('#vw-video');
+    const { video, elapsed, remaining, scrub } = vw();
     const duration = video.duration || 0;
-    $('#vw-elapsed').textContent = clock(video.currentTime);
-    $('#vw-remaining').textContent = `−${clock(duration - video.currentTime)}`;
+    const eStr = clock(video.currentTime);
+    if (viewer.lastElapsed !== eStr) {
+        viewer.lastElapsed = eStr;
+        elapsed.textContent = eStr;
+    }
+    const rStr = `−${clock(duration - video.currentTime)}`;
+    if (viewer.lastRemaining !== rStr) {
+        viewer.lastRemaining = rStr;
+        remaining.textContent = rStr;
+    }
     if (!viewer.scrubbing) {
         const fraction = duration ? video.currentTime / duration : 0;
-        $('#vw-scrub').value = Math.round(fraction * 1000);
-        setFill($('#vw-scrub'), fraction);
+        const val = Math.round(fraction * 1000);
+        if (viewer.lastScrub !== val) {
+            viewer.lastScrub = val;
+            scrub.value = val;
+            setFill(scrub, fraction);
+        }
     }
 }
 
 function syncControls() {
-    const video = $('#vw-video');
+    const { video, play, mute, volume, full } = vw();
     const playing = !video.paused && !video.ended;
-    const play = $('#vw-play');
     play.innerHTML = Icons.svg(playing ? 'pauseFill' : 'playFill');
     play.title = t(playing ? 'pause' : 'play');
 
     const silent = video.muted || video.volume === 0;
-    const mute = $('#vw-mute');
     mute.innerHTML = Icons.svg(silent ? 'speakerMute' : 'speaker');
     mute.title = t(silent ? 'unmute' : 'mute');
-    const volume = $('#vw-volume');
     volume.value = Math.round((video.muted ? 0 : video.volume) * 100);
     setFill(volume, video.muted ? 0 : video.volume);
 
-    const full = $('#vw-full');
     full.innerHTML = Icons.svg(document.fullscreenElement ? 'collapse' : 'expand');
     full.title = t(document.fullscreenElement ? 'exitFullScreen' : 'fullScreen');
     syncTime();
@@ -661,51 +801,55 @@ function syncControls() {
 
 /** Shows the controls, then hides them (and the pointer) after a moment of stillness while playing. */
 function wake() {
-    const stage = $('#vw-stage');
+    const { stage, video, controls } = vw();
     stage.classList.remove('idle');
     clearTimeout(viewer.idleTimer);
-    const video = $('#vw-video');
     if (video.paused || stage.classList.contains('photo')) return;
     viewer.idleTimer = setTimeout(() => {
-        if (!$('#vw-controls').matches(':hover') && !viewer.scrubbing) stage.classList.add('idle');
+        if (!controls.matches(':hover') && !viewer.scrubbing) stage.classList.add('idle');
     }, 2500);
 }
 
 function togglePlay() {
-    const video = $('#vw-video');
+    const { video } = vw();
     if (video.paused || video.ended) video.play().catch(() => {});
     else video.pause();
 }
 
 function toggleFullScreen() {
     if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
-    else $('#vw-stage').requestFullscreen().catch(() => {});
+    else vw().stage.requestFullscreen().catch(() => {});
 }
 
 function setupViewer() {
-    const video = $('#vw-video');
-    const stage = $('#vw-stage');
+    const { root, video, image, stage, missing, play, full, mute, scrub, volume } = vw();
 
+    const cancelTick = () => {
+        if (viewer.frame) {
+            cancelAnimationFrame(viewer.frame);
+            viewer.frame = 0;
+        }
+    };
     const tick = () => {
         syncTime();
-        if (!video.paused) viewer.frame = requestAnimationFrame(tick);
+        viewer.frame = !video.paused && !video.ended ? requestAnimationFrame(tick) : 0;
     };
-    video.addEventListener('play', () => { syncControls(); tick(); wake(); });
-    video.addEventListener('pause', () => { syncControls(); wake(); });
-    video.addEventListener('ended', () => { syncControls(); wake(); });
+    video.addEventListener('play', () => { syncControls(); cancelTick(); tick(); wake(); });
+    video.addEventListener('pause', () => { cancelTick(); syncControls(); wake(); });
+    video.addEventListener('ended', () => { cancelTick(); syncControls(); wake(); });
     video.addEventListener('loadedmetadata', syncTime);
     video.addEventListener('volumechange', syncControls);
-    video.addEventListener('error', () => { if (video.getAttribute('src')) $('#vw-missing').hidden = false; });
-    $('#vw-image').addEventListener('error', (e) => { if (e.target.getAttribute('src')) $('#vw-missing').hidden = false; });
+    video.addEventListener('error', () => { if (video.getAttribute('src')) missing.hidden = false; });
+    image.addEventListener('error', (e) => { if (e.target.getAttribute('src')) missing.hidden = false; });
 
     video.addEventListener('click', togglePlay);
     video.addEventListener('dblclick', toggleFullScreen);
     stage.addEventListener('mousemove', wake);
     document.addEventListener('fullscreenchange', syncControls);
 
-    $('#vw-play').addEventListener('click', togglePlay);
-    $('#vw-full').addEventListener('click', toggleFullScreen);
-    $('#vw-mute').addEventListener('click', () => {
+    play.addEventListener('click', togglePlay);
+    full.addEventListener('click', toggleFullScreen);
+    mute.addEventListener('click', () => {
         if (video.muted || video.volume === 0) {
             video.muted = false;
             if (video.volume === 0) video.volume = 0.5;
@@ -714,21 +858,20 @@ function setupViewer() {
         }
     });
 
-    const scrub = $('#vw-scrub');
     scrub.addEventListener('input', () => {
         viewer.scrubbing = true;
         const fraction = scrub.value / 1000;
+        viewer.lastScrub = Number(scrub.value);
         setFill(scrub, fraction);
         if (video.duration) video.currentTime = fraction * video.duration;
         syncTime();
     });
     scrub.addEventListener('change', () => { viewer.scrubbing = false; wake(); });
 
-    const volume = $('#vw-volume');
     volume.addEventListener('input', () => {
         video.volume = volume.value / 100;
         video.muted = video.volume === 0;
-        try { localStorage.setItem('svu-volume', String(video.volume)); } catch { /* not essential */ }
+        try { localStorage.setItem('swell-volume', String(video.volume)); } catch { /* not essential */ }
     });
 
     $('#vw-close').addEventListener('click', closeViewer);
@@ -739,7 +882,7 @@ function setupViewer() {
         video.pause();
         api.invoke('file:open', currentFile());
     });
-    $('#viewer').addEventListener('mousedown', (e) => { if (e.target.id === 'viewer') closeViewer(); });
+    root.addEventListener('mousedown', (e) => { if (e.target.id === 'viewer') closeViewer(); });
 
     // While the viewer is open it owns the keyboard.
     document.addEventListener('keydown', (e) => {
@@ -838,7 +981,7 @@ function onAccounts(snapshot) {
 
 function openBulkMenu() {
     state.bulkVisible = [];
-    guest('svu:bulk-scan');
+    guest('swell:bulk-scan');
     const button = $('#bulk-button');
     const r = button.getBoundingClientRect();
     openMenu([
@@ -860,7 +1003,7 @@ function showVisibleCount(urls) {
 function startBulk() {
     state.bulk = { found: 0, queued: 0 };
     $('#bulk-count').textContent = t('bulkFound', { n: 0 });
-    guest('svu:bulk-start');
+    guest('swell:bulk-start');
     updateToolbar();
 }
 
@@ -873,7 +1016,7 @@ async function bulkFound(urls) {
 }
 
 function stopBulk() {
-    guest('svu:bulk-stop');
+    guest('swell:bulk-stop');
     bulkDone();
 }
 
@@ -1123,6 +1266,8 @@ async function boot() {
     });
     api.on('jobs:reset', (list) => {
         state.jobs = new Map(list.map((j) => [j.id, j]));
+        if (viewer.jobId && !state.jobs.has(viewer.jobId)) closeViewer();
+        if (state.selected && !state.jobs.has(state.selected)) state.selected = null;
         renderList();
         sendGuestConfig();
     });

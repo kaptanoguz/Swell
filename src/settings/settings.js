@@ -1,6 +1,6 @@
 'use strict';
 
-const api = window.svu;
+const api = window.swell;
 const $ = (sel) => document.querySelector(sel);
 const $$ = (sel) => [...document.querySelectorAll(sel)];
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -15,7 +15,10 @@ let selectedAccount = null;
 
 function applyStrings() {
     $$('[data-i18n]').forEach((el) => { el.textContent = t(el.dataset.i18n); });
-    $$('[data-i18n-title]').forEach((el) => { el.title = t(el.dataset.i18nTitle); });
+    $$('[data-i18n-title]').forEach((el) => {
+        el.title = t(el.dataset.i18nTitle);
+        el.setAttribute('aria-label', el.title);
+    });
     $$('[data-i18n-placeholder]').forEach((el) => { el.placeholder = t(el.dataset.i18nPlaceholder); });
     const language = $('#language');
     language.innerHTML = `<option value="system">${esc(t('themeSystem'))}</option>`
@@ -125,7 +128,7 @@ function renderAccounts() {
         list.innerHTML = accounts.accounts.map((a) => {
             const initial = esc((a.displayName || a.username).charAt(0).toUpperCase());
             const avatar = a.avatarUrl
-                ? `<img class="avatar" src="${esc(a.avatarUrl)}" alt="" draggable="false">`
+                ? `<img class="avatar" src="${esc(a.avatarUrl)}" alt="" draggable="false" data-initial="${initial}">`
                 : `<span class="avatar">${initial}</span>`;
             const active = a.partition === accounts.activePartition
                 ? `<span class="account-active">${Icons.svg('checkmark')}${esc(t('active'))}</span>`
@@ -154,6 +157,14 @@ function setupAccounts() {
     list.addEventListener('keydown', (e) => {
         if ((e.key === 'Delete' || e.key === 'Backspace') && selectedAccount) api.invoke('accounts:remove', selectedAccount);
     });
+    list.addEventListener('error', (e) => {
+        const img = e.target;
+        if (img.tagName !== 'IMG') return;
+        const span = document.createElement('span');
+        span.className = 'avatar';
+        span.textContent = img.dataset.initial || '?';
+        img.replaceWith(span);
+    }, true);
     $('#account-add').addEventListener('click', () => api.invoke('accounts:new'));
     $('#account-remove').addEventListener('click', () => {
         if (selectedAccount) api.invoke('accounts:remove', selectedAccount);

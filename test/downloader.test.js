@@ -8,7 +8,7 @@ const load = Module._load;
 Module._load = function (request, ...rest) {
     return request === 'electron' ? { net: {} } : load.call(this, request, ...rest);
 };
-const { classify, originalImage } = require('../main/downloader');
+const { classify, originalImage, hasTweetIdInName } = require('../main/downloader');
 Module._load = load;
 
 test('classify: sign-in and restricted posts', () => {
@@ -109,4 +109,20 @@ test('originalImage: invalid input', () => {
     for (const src of ['', 'not a url', '/media/GaBc.jpg', null, undefined]) {
         assert.equal(originalImage(src), null, String(src));
     }
+});
+
+test('hasTweetIdInName: matches exact token and numbered parts, ignores longer IDs and partials', () => {
+    assert.equal(hasTweetIdInName('jack_123456.mp4', '123456'), true);
+    assert.equal(hasTweetIdInName('jack_123456_1.jpg', '123456'), true);
+    assert.equal(hasTweetIdInName('jack_123456_12.png', '123456'), true);
+
+    assert.equal(hasTweetIdInName('jack_123456789.mp4', '123456'), false);
+    assert.equal(hasTweetIdInName('jack_123456789_1.jpg', '123456'), false);
+    assert.equal(hasTweetIdInName('jack_9123456.mp4', '123456'), false);
+
+    assert.equal(hasTweetIdInName('jack_123456.mp4.part', '123456'), false);
+    assert.equal(hasTweetIdInName('jack_123456.mp4.ytdl', '123456'), false);
+    assert.equal(hasTweetIdInName('jack_123456.mp4.part-Frag1', '123456'), false);
+    assert.equal(hasTweetIdInName('', '123456'), false);
+    assert.equal(hasTweetIdInName('jack_123456.mp4', ''), false);
 });

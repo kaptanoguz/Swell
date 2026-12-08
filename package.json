@@ -1,11 +1,11 @@
 {
-    "name": "social-video-utility",
-    "productName": "Social Video Utility",
-    "version": "2.2.0",
+    "name": "swell",
+    "productName": "Swell",
+    "version": "3.0.0",
     "description": "Browse and save videos and photos from X with one click.",
     "main": "main/main.js",
-    "desktopName": "social-video-utility.desktop",
-    "homepage": "https://github.com/kaptanoguz/SocialVideoUtility",
+    "desktopName": "swell.desktop",
+    "homepage": "https://github.com/kaptanoguz/Swell",
     "scripts": {
         "start": "node ./node_modules/electron/cli.js .",
         "test": "node --test",
@@ -34,12 +34,13 @@
         "electron-builder": "26.17.0"
     },
     "build": {
-        "appId": "com.kaptanoguz.socialvideoutility",
-        "productName": "Social Video Utility",
+        "appId": "com.kaptanoguz.swell",
+        "productName": "Swell",
         "files": [
             "main/**/*",
             "src/**/*",
             "build/icon.png",
+            "build/icons/256x256.png",
             "package.json"
         ],
         "linux": {
@@ -49,7 +50,7 @@
             ],
             "category": "Network",
             "syncDesktopName": true,
-            "icon": "build/icon.png",
+            "icon": "build/icons",
             "maintainer": "kaptanoguz <kaptanoguz@gmail.com>",
             "synopsis": "Save videos and photos from X"
         },
@@ -62,16 +63,16 @@
             ]
         },
         "appImage": {
-            "artifactName": "Social-Video-Utility-${version}.${ext}"
+            "artifactName": "Swell-${version}.${ext}"
         },
         "win": {
             "target": [
                 "portable"
             ],
-            "icon": "build/icon.png"
+            "icon": "build/icon.ico"
         },
         "portable": {
-            "artifactName": "SocialVideoUtility-${version}-portable.exe"
+            "artifactName": "Swell-${version}-portable.exe"
         },
         "mac": {
             "target": [
@@ -94,7 +95,7 @@
             "icon": "build/icon.png",
             "identity": "-",
             "hardenedRuntime": false,
-            "artifactName": "Social-Video-Utility-${version}-${arch}.${ext}"
+            "artifactName": "Swell-${version}-${arch}.${ext}"
         }
     }
 }

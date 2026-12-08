@@ -82,6 +82,7 @@ class Engine extends EventEmitter {
 
     /** Resolves once some engine is usable (or definitely isn't). Safe to call repeatedly. */
     ensureReady() {
+        if (this.current && this.state === 'ready') return Promise.resolve(this.current);
         if (!this.ready) this.ready = this.prepare().finally(() => { this.ready = null; });
         return this.ready;
     }
@@ -120,28 +121,39 @@ class Engine extends EventEmitter {
 
     async install() {
         this.setState('installing');
-        const asset = await this.assetName();
-        const res = await net.fetch(assetUrl(asset));
-        if (!res.ok) throw new Error(`Download failed (${res.status})`);
-        const bytes = Buffer.from(await res.arrayBuffer());
+        try {
+            const asset = await this.assetName();
+            const res = await net.fetch(assetUrl(asset));
+            if (!res.ok) throw new Error(`Download failed (${res.status})`);
+            const bytes = Buffer.from(await res.arrayBuffer());
 
-        fs.mkdirSync(this.dir, { recursive: true });
-        const target = this.managedPath(asset);
-        const tmp = `${target}.download`;
-        fs.writeFileSync(tmp, bytes, { mode: 0o755 });
+            await fs.promises.mkdir(this.dir, { recursive: true });
+            const target = this.managedPath(asset);
+            const tmp = `${target}.download`;
+            await fs.promises.writeFile(tmp, bytes, { mode: 0o755 });
 
-        const probeFile = (file) => (asset === 'yt-dlp'
-            ? this.probe('python3', [file], 'managed')
-            : this.probe(file, [], 'managed'));
-        if (!(await probeFile(tmp))) {
-            fs.rmSync(tmp, { force: true });
-            throw new Error('Downloaded engine does not run');
+            const isZipapp = asset === 'yt-dlp' && process.platform !== 'win32';
+            const probed = isZipapp
+                ? await this.probe('python3', [tmp], 'managed')
+                : await this.probe(tmp, [], 'managed');
+            if (!probed) {
+                await fs.promises.rm(tmp, { force: true });
+                throw new Error('Downloaded engine does not run');
+            }
+            await fs.promises.rename(tmp, target);
+            this.current = {
+                cmd: isZipapp ? 'python3' : target,
+                prefix: isZipapp ? [target] : [],
+                version: probed.version,
+                source: 'managed',
+            };
+            this.settings.set({ engineCheckedAt: Date.now() });
+            this.setState('ready');
+            return this.current.version;
+        } catch (e) {
+            this.setState(this.current ? 'ready' : 'missing');
+            throw e;
         }
-        fs.renameSync(tmp, target);
-        this.current = await probeFile(target);
-        this.settings.set({ engineCheckedAt: Date.now() });
-        this.setState('ready');
-        return this.current.version;
     }
 
     /** Returns { updated, version }. Installs a managed copy if only a system one exists. */

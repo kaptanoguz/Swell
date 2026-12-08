@@ -14,27 +14,27 @@ const ICONS = {
     idle: SVG('<path d="M12 3.5v11M7.25 10.25 12 15l4.75-4.75M4.5 19.5h15" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/>'),
     done: SVG('<path d="M5.5 12.5l4.25 4.25L18.5 8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>'),
     failed: SVG('<circle cx="12" cy="12" r="8.25" fill="none" stroke="currentColor" stroke-width="1.75"/><path d="M12 7.75v5" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"/><circle cx="12" cy="16" r="1.1" fill="currentColor"/>'),
-    ring: (p) => SVG(`<circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" stroke-opacity=".22" stroke-width="2"/><circle class="svu-arc" cx="12" cy="12" r="8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" pathLength="100" stroke-dasharray="${p === null ? '28 100' : `${Math.max(3, p * 100)} 100`}" transform="rotate(-90 12 12)"/>`),
+    ring: (p) => SVG(`<circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" stroke-opacity=".22" stroke-width="2"/><circle class="swell-arc" cx="12" cy="12" r="8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" pathLength="100" stroke-dasharray="${p === null ? '28 100' : `${Math.max(3, p * 100)} 100`}" transform="rotate(-90 12 12)"/>`),
 };
 
 const STYLE = `
-.svu-action { display: flex; align-items: center; justify-content: flex-start; }
-.svu-btn {
+.swell-action { display: flex; align-items: center; justify-content: flex-start; }
+.swell-btn {
     width: 34.75px; height: 34.75px; margin-left: -8px; border: 0; padding: 0;
     display: grid; place-items: center; border-radius: 9999px; background: transparent;
-    color: var(--svu-ink, rgb(113, 118, 123)); cursor: pointer;
+    color: var(--swell-ink, rgb(113, 118, 123)); cursor: pointer;
     transition: background-color .2s, color .2s;
 }
-.svu-btn:hover { color: rgb(29, 155, 240); background: rgba(29, 155, 240, .1); }
-.svu-btn:focus-visible { outline: 2px solid rgb(29, 155, 240); outline-offset: 1px; }
-.svu-btn[data-state="queued"], .svu-btn[data-state="downloading"] { color: rgb(29, 155, 240); }
-.svu-btn[data-state="done"] { color: rgb(0, 186, 124); }
-.svu-btn[data-state="done"]:hover { background: rgba(0, 186, 124, .1); }
-.svu-btn[data-state="failed"] { color: rgb(244, 33, 46); }
-.svu-btn[data-state="failed"]:hover { background: rgba(244, 33, 46, .1); }
-.svu-btn[data-indeterminate] .svu-arc { animation: svu-spin .9s linear infinite; transform-origin: 12px 12px; }
-.svu-btn .svu-arc { transition: stroke-dasharray .25s; }
-@keyframes svu-spin { from { transform: rotate(-90deg); } to { transform: rotate(270deg); } }
+.swell-btn:hover { color: rgb(29, 155, 240); background: rgba(29, 155, 240, .1); }
+.swell-btn:focus-visible { outline: 2px solid rgb(29, 155, 240); outline-offset: 1px; }
+.swell-btn[data-state="queued"], .swell-btn[data-state="downloading"] { color: rgb(29, 155, 240); }
+.swell-btn[data-state="done"] { color: rgb(0, 186, 124); }
+.swell-btn[data-state="done"]:hover { background: rgba(0, 186, 124, .1); }
+.swell-btn[data-state="failed"] { color: rgb(244, 33, 46); }
+.swell-btn[data-state="failed"]:hover { background: rgba(244, 33, 46, .1); }
+.swell-btn[data-indeterminate] .swell-arc { animation: swell-spin .9s linear infinite; transform-origin: 12px 12px; }
+.swell-btn .swell-arc { transition: stroke-dasharray .25s; }
+@keyframes swell-spin { from { transform: rotate(-90deg); } to { transform: rotate(270deg); } }
 `;
 
 // ---- posts ---------------------------------------------------------------
@@ -61,7 +61,11 @@ function render(button) {
     button.dataset.p = String(s.progress);
     button.toggleAttribute('data-indeterminate', state === 'queued' || (state === 'downloading' && !s.progress));
     if (state === 'queued' || state === 'downloading') {
-        button.innerHTML = ICONS.ring(state === 'downloading' && s.progress ? s.progress : null);
+        const p = state === 'downloading' && s.progress ? s.progress : null;
+        const dash = p === null ? '28 100' : `${Math.max(3, p * 100)} 100`;
+        const arc = button.querySelector('.swell-arc');
+        if (arc) arc.setAttribute('stroke-dasharray', dash);
+        else button.innerHTML = ICONS.ring(p);
         button.title = strings.downloading;
     } else {
         button.innerHTML = ICONS[state] || ICONS.idle;
@@ -70,22 +74,28 @@ function render(button) {
     button.setAttribute('aria-label', button.title);
 }
 
-function decorate(article) {
-    if (article.querySelector(':scope .svu-btn')) return;
+const decorated = new WeakSet();
+let cachedInk = null;
+
+function decorate(article, inkColor) {
+    if (decorated.has(article)) return;
+    if (article.querySelector(':scope .swell-btn')) {
+        decorated.add(article);
+        return;
+    }
     if (!article.querySelector(MEDIA)) return;
     const bar = [...article.querySelectorAll('div[role="group"]')].pop();
     const url = statusLink(article);
     const id = tweetIdOf(url);
     if (!bar || !id) return;
 
-    const ink = bar.querySelector('[data-testid="reply"]');
-    if (ink) bar.style.setProperty('--svu-ink', getComputedStyle(ink).color);
+    if (inkColor) bar.style.setProperty('--swell-ink', inkColor);
 
     const wrap = document.createElement('div');
-    wrap.className = 'svu-action';
+    wrap.className = 'swell-action';
     const button = document.createElement('button');
     button.type = 'button';
-    button.className = 'svu-btn';
+    button.className = 'swell-btn';
     button.dataset.id = id;
     button.addEventListener('click', (e) => {
         e.preventDefault();
@@ -96,24 +106,49 @@ function decorate(article) {
     });
     wrap.appendChild(button);
     bar.appendChild(wrap);
+    decorated.add(article);
     render(button);
 }
 
-let scheduled = false;
+let scanTimer = null;
+let scanRaf = 0;
+
 function scan() {
-    scheduled = false;
-    document.querySelectorAll('article[data-testid="tweet"]').forEach(decorate);
+    scanTimer = null;
+    scanRaf = 0;
+    let passInk = null;
+    document.querySelectorAll('article[data-testid="tweet"]').forEach((article) => {
+        if (decorated.has(article)) return;
+        if (!passInk) {
+            const reply = article.querySelector('div[role="group"] [data-testid="reply"]');
+            if (reply) passInk = cachedInk = getComputedStyle(reply).color;
+        }
+        decorate(article, passInk || cachedInk);
+    });
 }
+
 function scheduleScan() {
-    if (scheduled) return;
-    scheduled = true;
-    requestAnimationFrame(scan);
+    if (scanTimer || scanRaf) return;
+    scanTimer = setTimeout(() => {
+        scanTimer = null;
+        scanRaf = requestAnimationFrame(scan);
+    }, 150);
+}
+
+function hasRelevantNodes(mutations) {
+    for (const m of mutations) {
+        for (const node of m.addedNodes) {
+            if (node.nodeType === 1 && !node.classList?.contains('swell-action')) return true;
+        }
+    }
+    return false;
 }
 
 // ---- profile -------------------------------------------------------------
 
 let lastProfile = '';
 function reportProfile() {
+    if (document.hidden) return;
     const button = document.querySelector('[data-testid="SideNav_AccountSwitcher_Button"]');
     if (!button) return;
     // When X's sidebar is collapsed the button shows only the avatar, so read attributes, not text.
@@ -121,7 +156,7 @@ function reportProfile() {
     const profileLink = document.querySelector('[data-testid="AppTabBar_Profile_Link"]');
     const texts = [...button.querySelectorAll('span')].map((s) => s.textContent.trim()).filter(Boolean);
     const username = (container && container.dataset.testid.slice('UserAvatar-Container-'.length))
-        || (profileLink && profileLink.getAttribute('href').slice(1))
+        || (profileLink?.getAttribute('href')?.slice(1))
         || (texts.find((s) => s.startsWith('@')) || '').slice(1);
     if (!/^\w{1,15}$/.test(username)) return;
     const img = button.querySelector('img');
@@ -169,21 +204,21 @@ async function runBulk() {
 
 // ---- host messages -------------------------------------------------------
 
-ipcRenderer.on('svu:config', (_e, config) => {
+ipcRenderer.on('swell:config', (_e, config) => {
     strings = { ...strings, ...config.strings };
     states.clear();
     for (const [id, s] of Object.entries(config.states || {})) states.set(id, s);
-    document.querySelectorAll('.svu-btn').forEach(render);
+    document.querySelectorAll('.swell-btn').forEach(render);
 });
 
-ipcRenderer.on('svu:state', (_e, { id, state, progress }) => {
+ipcRenderer.on('swell:state', (_e, { id, state, progress }) => {
     states.set(id, { state, progress });
-    document.querySelectorAll(`.svu-btn[data-id="${id}"]`).forEach(render);
+    document.querySelectorAll(`.swell-btn[data-id="${CSS.escape(String(id))}"]`).forEach(render);
 });
 
-ipcRenderer.on('svu:bulk-scan', () => ipcRenderer.sendToHost('bulk:visible', visibleVideoPosts()));
-ipcRenderer.on('svu:bulk-start', () => { if (!bulk) runBulk(); });
-ipcRenderer.on('svu:bulk-stop', () => { if (bulk) bulk.stop = true; });
+ipcRenderer.on('swell:bulk-scan', () => ipcRenderer.sendToHost('bulk:visible', visibleVideoPosts()));
+ipcRenderer.on('swell:bulk-start', () => { if (!bulk) runBulk(); });
+ipcRenderer.on('swell:bulk-stop', () => { if (bulk) bulk.stop = true; });
 
 // ---- boot ----------------------------------------------------------------
 
@@ -192,7 +227,9 @@ window.addEventListener('DOMContentLoaded', () => {
     style.textContent = STYLE;
     document.head.appendChild(style);
 
-    new MutationObserver(scheduleScan).observe(document.body, { childList: true, subtree: true });
+    new MutationObserver((mutations) => {
+        if (hasRelevantNodes(mutations)) scheduleScan();
+    }).observe(document.body, { childList: true, subtree: true });
     scan();
     reportProfile();
     setInterval(reportProfile, 4000);

@@ -14,6 +14,7 @@ class JsonStore {
             if (raw && typeof raw === 'object') this.data = { ...defaults, ...raw };
         } catch { /* first run or unreadable: keep defaults */ }
         this.timer = null;
+        this.dirty = false;
     }
 
     get(key) {
@@ -22,6 +23,7 @@ class JsonStore {
 
     set(patch) {
         Object.assign(this.data, patch);
+        this.dirty = true;
         this.scheduleSave();
         return this.data;
     }
@@ -33,11 +35,14 @@ class JsonStore {
 
     flush() {
         clearTimeout(this.timer);
+        this.timer = null;
+        if (!this.dirty) return;
         try {
             fs.mkdirSync(path.dirname(this.file), { recursive: true });
             const tmp = `${this.file}.tmp`;
             fs.writeFileSync(tmp, JSON.stringify(this.data, null, 2));
             fs.renameSync(tmp, this.file);
+            this.dirty = false;
         } catch (e) {
             console.error(`Could not save ${this.file}:`, e.message);
         }

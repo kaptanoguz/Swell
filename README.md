@@ -48,31 +48,31 @@ On macOS use `⌘` instead of `Ctrl`.
 
 ## Install
 
-Download the file for your system from the [latest release](https://github.com/kaptanoguz/SocialVideoUtility/releases/latest).
+Download the file for your system from the [latest release](https://github.com/kaptanoguz/Swell/releases/latest).
 
 **Linux (Debian, Ubuntu, Mint):**
 
 ```bash
-sudo apt install ./social-video-utility_2.2.0_amd64.deb
+sudo apt install ./swell_3.0.0_amd64.deb
 ```
 
 **Linux (AppImage):**
 
 ```bash
-chmod +x Social-Video-Utility-2.2.0.AppImage && ./Social-Video-Utility-2.2.0.AppImage
+chmod +x Swell-3.0.0.AppImage && ./Swell-3.0.0.AppImage
 ```
 
-**Windows:** run `SocialVideoUtility-2.2.0-portable.exe`; it needs no installation.
+**Windows:** run `Swell-3.0.0-portable.exe`; it needs no installation.
 
-**macOS:** open `Social-Video-Utility-2.2.0-arm64.dmg` (Apple silicon) or `Social-Video-Utility-2.2.0-x64.dmg` (Intel) and drag the app to Applications. A `.zip` of the app is also provided. The app isn’t notarized, so macOS blocks the first launch: open it once, then choose *Open Anyway* in System Settings › Privacy & Security.
+**macOS:** open `Swell-3.0.0-arm64.dmg` (Apple silicon) or `Swell-3.0.0-x64.dmg` (Intel) and drag the app to Applications. A `.zip` of the app is also provided. The app isn’t notarized, so macOS blocks the first launch: open it once, then choose *Open Anyway* in System Settings › Privacy & Security.
 
 Downloads are handled by [yt-dlp](https://github.com/yt-dlp/yt-dlp). On first launch the app fetches the latest release into its own data folder and keeps it updated, so there is nothing to install by hand. On Linux this needs `python3`, which is present on all mainstream distributions.
 
 ## Build from source
 
 ```bash
-git clone https://github.com/kaptanoguz/SocialVideoUtility.git
-cd SocialVideoUtility
+git clone https://github.com/kaptanoguz/Swell.git
+cd Swell
 npm install
 npm start
 ```
@@ -96,7 +96,7 @@ src/
 test/            unit tests (node:test)
 ```
 
-Settings, accounts and download history are stored in the app’s data folder (`~/.config/Social Video Utility` on Linux).
+Settings, accounts and download history are stored in the app’s data folder (`~/.config/Swell` on Linux).
 
 ## Legal notice
 

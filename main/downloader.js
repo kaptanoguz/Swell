@@ -57,6 +57,15 @@ async function fetchEmbed(id) {
     return res.json();
 }
 
+const MAX_STDERR = 65536;
+const escapeRe = (s) => String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+/** True when `name` is a completed download file containing `_<tweetId>` as a whole token. */
+function hasTweetIdInName(name, tweetId) {
+    if (!name || !tweetId || /\.(part|ytdl)$|\.part-Frag/i.test(name)) return false;
+    return new RegExp(`_${escapeRe(tweetId)}(?:_\\d+)?\\.`).test(name);
+}
+
 class Downloader extends EventEmitter {
     constructor({ engine, accounts, settings, history }) {
         super();
@@ -83,7 +92,17 @@ class Downloader extends EventEmitter {
     }
 
     activeFor(tweetId) {
-        return [...this.jobs.values()].find((j) => j.tweetId === tweetId && ACTIVE.has(j.status));
+        for (const job of this.jobs.values()) {
+            if (job.tweetId === tweetId && ACTIVE.has(job.status)) return job;
+        }
+        return undefined;
+    }
+
+    findByTweetId(tweetId) {
+        for (const job of this.jobs.values()) {
+            if (job.tweetId === tweetId) return job;
+        }
+        return undefined;
     }
 
     filesInDir(dir) {
@@ -106,15 +125,20 @@ class Downloader extends EventEmitter {
             if (file) return file;
         }
         const dir = this.settings.get('downloadDir');
-        const name = this.filesInDir(dir).find((n) => n.includes(`_${tweetId}`) && !/\.(part|ytdl)$/.test(n));
+        const name = this.filesInDir(dir).find((n) => hasTweetIdInName(n, tweetId));
         return name ? path.join(dir, name) : null;
     }
 
     /** Overall progress of running downloads (0–1), or -1 when idle. For the taskbar. */
     overallProgress() {
-        const active = [...this.jobs.values()].filter((j) => ACTIVE.has(j.status));
-        if (!active.length) return -1;
-        return active.reduce((sum, j) => sum + (j.progress || 0), 0) / active.length;
+        let count = 0;
+        let sum = 0;
+        for (const job of this.jobs.values()) {
+            if (!ACTIVE.has(job.status)) continue;
+            count++;
+            sum += job.progress || 0;
+        }
+        return count ? sum / count : -1;
     }
 
     // ---- commands ------------------------------------------------------
@@ -137,7 +161,7 @@ class Downloader extends EventEmitter {
             }
 
             // Re-use a finished entry for the same post so the list doesn't fill with copies.
-            let job = [...this.jobs.values()].find((j) => j.tweetId === post.id);
+            let job = this.findByTweetId(post.id);
             if (!job) {
                 job = { id: crypto.randomBytes(6).toString('hex'), tweetId: post.id, createdAt: Date.now() };
                 this.jobs.set(job.id, job);
@@ -169,6 +193,7 @@ class Downloader extends EventEmitter {
         const job = this.jobs.get(id);
         if (!job || !ACTIVE.has(job.status)) return;
         job.status = 'canceled';
+        this.lastEmit.delete(id);
         const child = this.children.get(id);
         if (child) child.kill();
         this.emitJob(job, true);
@@ -184,6 +209,7 @@ class Downloader extends EventEmitter {
 
     remove(id) {
         this.cancel(id);
+        this.lastEmit.delete(id);
         if (this.jobs.delete(id)) {
             this.emit('removed', id);
             this.save();
@@ -191,7 +217,12 @@ class Downloader extends EventEmitter {
     }
 
     clearFinished() {
-        for (const [id, job] of this.jobs) if (!ACTIVE.has(job.status)) this.jobs.delete(id);
+        for (const [id, job] of this.jobs) {
+            if (!ACTIVE.has(job.status)) {
+                this.jobs.delete(id);
+                this.lastEmit.delete(id);
+            }
+        }
         this.emit('reset', this.list());
         this.save();
     }
@@ -210,8 +241,14 @@ class Downloader extends EventEmitter {
 
     pump() {
         const limit = Math.max(1, Number(this.settings.get('concurrent')) || 3);
-        const queued = [...this.jobs.values()].filter((j) => j.status === 'queued').sort((a, b) => a.createdAt - b.createdAt);
-        let running = [...this.jobs.values()].filter((j) => j.status === 'preparing' || j.status === 'downloading').length;
+        const queued = [];
+        let running = 0;
+        for (const job of this.jobs.values()) {
+            if (job.status === 'queued') queued.push(job);
+            else if (job.status === 'preparing' || job.status === 'downloading') running++;
+        }
+        if (!queued.length || running >= limit) return;
+        queued.sort((a, b) => a.createdAt - b.createdAt);
         for (const job of queued) {
             if (running >= limit) break;
             running++;
@@ -224,16 +261,32 @@ class Downloader extends EventEmitter {
         this.emitJob(job, true);
 
         await this.engine.ensureReady();
-        if (job.status !== 'preparing') return; // canceled meanwhile
-        if (!this.engine.current) return this.fail(job, 'engine');
+        if (job.status !== 'preparing') {
+            this.pump();
+            return;
+        }
+        if (!this.engine.current) {
+            this.fail(job, 'engine');
+            this.pump();
+            return;
+        }
 
         const dir = this.settings.get('downloadDir');
         let cookieFile = null;
         try {
-            fs.mkdirSync(dir, { recursive: true });
+            await fs.promises.mkdir(dir, { recursive: true });
             cookieFile = await this.accounts.exportCookies(job.partition);
         } catch (e) {
-            return this.fail(job, 'generic', e.message);
+            if (cookieFile) fs.rmSync(cookieFile, { force: true });
+            this.fail(job, 'generic', e.message);
+            this.pump();
+            return;
+        }
+
+        if (job.status !== 'preparing') {
+            if (cookieFile) fs.rmSync(cookieFile, { force: true });
+            this.pump();
+            return;
         }
 
         const args = [
@@ -241,9 +294,9 @@ class Downloader extends EventEmitter {
             '--retries', '10', '--fragment-retries', '10', '--socket-timeout', '30',
             '-f', FORMATS[this.settings.get('quality')] || FORMATS.best,
             '-o', path.join(dir, '%(uploader).60B_%(display_id)s%(playlist_index&_{}|)s.%(ext)s'),
-            '--progress-template', 'download:[svu:progress] %(progress.downloaded_bytes)s %(progress.total_bytes)s %(progress.total_bytes_estimate)s %(progress.speed)s %(progress.eta)s',
-            '--print', 'before_dl:[svu:meta] %(.{id,title,description,uploader,thumbnail,playlist_index,n_entries,height})j',
-            '--print', 'after_move:[svu:file] %(filepath)s',
+            '--progress-template', 'download:[swell:progress] %(progress.downloaded_bytes)s %(progress.total_bytes)s %(progress.total_bytes_estimate)s %(progress.speed)s %(progress.eta)s',
+            '--print', 'before_dl:[swell:meta] %(.{id,title,description,uploader,thumbnail,playlist_index,n_entries,height})j',
+            '--print', 'after_move:[swell:file] %(filepath)s',
         ];
         if (cookieFile) args.push('--cookies', cookieFile);
         args.push(job.url);
@@ -252,24 +305,27 @@ class Downloader extends EventEmitter {
         try {
             child = this.engine.spawn(args);
         } catch {
-            return this.fail(job, 'engine');
+            if (cookieFile) fs.rmSync(cookieFile, { force: true });
+            this.fail(job, 'engine');
+            this.pump();
+            return;
         }
         this.children.set(job.id, child);
 
         let stderr = '';
         let buffer = '';
-        child.stdout.on('data', (chunk) => {
-            buffer += chunk;
-            const lines = buffer.split('\n');
-            buffer = lines.pop();
-            for (const line of lines) this.onLine(job, line.trim());
-        });
-        child.stderr.on('data', (chunk) => { stderr += chunk; });
+        let settled = false;
 
-        child.on('error', () => { stderr += '\nERROR: engine failed to start'; });
-        child.on('close', async (code) => {
+        const settle = async (code) => {
+            if (settled) return;
+            settled = true;
             this.children.delete(job.id);
             if (cookieFile) fs.rmSync(cookieFile, { force: true });
+
+            if (buffer.trim()) {
+                this.onLine(job, buffer.trim());
+                buffer = '';
+            }
 
             // Warnings also go to stderr; judge the failure by its ERROR lines only.
             const errors = (stderr.match(/^ERROR: .+$/gm) || []).join('\n') || stderr;
@@ -282,19 +338,38 @@ class Downloader extends EventEmitter {
             } else if (code === 0 && job.files.length) {
                 this.finish(job);
             } else if (NO_VIDEO.test(errors)) {
-                await this.downloadPhotos(job, dir).catch((e) => this.fail(job, e.code || 'generic', e.message));
+                await this.downloadPhotos(job, dir).catch((e) => {
+                    if (job.status !== 'canceled') this.fail(job, e.code || 'generic', e.message);
+                });
             } else {
                 const detail = errors.trim().split('\n').pop().replace(/^ERROR: (\[\w+\] \d+: )?/, '');
                 this.fail(job, classify(errors), detail);
             }
             this.pump();
+        };
+
+        child.stdout.on('data', (chunk) => {
+            buffer += chunk;
+            const lines = buffer.split('\n');
+            buffer = lines.pop();
+            for (const line of lines) this.onLine(job, line.trim());
         });
+        child.stderr.on('data', (chunk) => {
+            stderr += chunk;
+            if (stderr.length > MAX_STDERR) stderr = stderr.slice(-MAX_STDERR);
+        });
+
+        child.on('error', (err) => {
+            stderr += `\nERROR: ${err?.message || 'engine failed to start'}`;
+            settle(null);
+        });
+        child.on('close', (code) => settle(code));
     }
 
     onLine(job, line) {
-        if (line.startsWith('[svu:meta] ')) {
+        if (line.startsWith('[swell:meta] ')) {
             try {
-                const meta = JSON.parse(line.slice(11));
+                const meta = JSON.parse(line.slice(13));
                 job.kind = 'video';
                 job.title = job.title || cleanTitle(meta);
                 job.uploader = meta.uploader || job.uploader;
@@ -307,15 +382,15 @@ class Downloader extends EventEmitter {
                 // copies only become recognisable here, before any bytes are fetched.
                 if (!job.force && !job.part && this.settings.get('skipDuplicates') && meta.id) {
                     const dir = this.settings.get('downloadDir');
-                    const name = this.filesInDir(dir).find((n) => n.includes(`_${meta.id}.`) && !/\.(part|ytdl)$/.test(n));
+                    const name = this.filesInDir(dir).find((n) => hasTweetIdInName(n, meta.id));
                     if (name) {
                         job.existing = path.join(dir, name);
                         this.children.get(job.id)?.kill();
                     }
                 }
             } catch { /* ignore malformed line */ }
-        } else if (line.startsWith('[svu:progress] ')) {
-            const [done, total, estimate, speed, eta] = line.slice(15).split(' ').map(num);
+        } else if (line.startsWith('[swell:progress] ')) {
+            const [done, total, estimate, speed, eta] = line.slice(17).split(' ').map(num);
             const size = total || estimate;
             job.status = 'downloading';
             job.downloaded = done;
@@ -325,8 +400,8 @@ class Downloader extends EventEmitter {
             const fraction = size ? Math.min(1, done / size) : 0;
             job.progress = job.part ? (job.part.i - 1 + fraction) / job.part.n : fraction;
             this.emitJob(job);
-        } else if (line.startsWith('[svu:file] ')) {
-            job.files.push(line.slice(11));
+        } else if (line.startsWith('[swell:file] ')) {
+            job.files.push(line.slice(13));
         }
     }
 
@@ -334,6 +409,7 @@ class Downloader extends EventEmitter {
         let images = (job.images || []).map(originalImage).filter(Boolean);
         try {
             const embed = await fetchEmbed(job.tweetId);
+            if (job.status === 'canceled') return;
             job.uploader = job.uploader || embed.user?.name;
             job.title = job.title || cleanTitle({ description: embed.text });
             if (!images.length) {
@@ -342,6 +418,7 @@ class Downloader extends EventEmitter {
             }
         } catch { /* the embed is a fallback; the page's own images may be enough */ }
 
+        if (job.status === 'canceled') return;
         if (!images.length) {
             const err = new Error('no media');
             err.code = 'noMedia';
@@ -356,25 +433,34 @@ class Downloader extends EventEmitter {
         for (let i = 0; i < images.length; i++) {
             if (job.status === 'canceled') return;
             const res = await net.fetch(images[i].url);
+            if (job.status === 'canceled') return;
             if (!res.ok) throw Object.assign(new Error(`HTTP ${res.status}`), { code: 'network' });
+            const buf = Buffer.from(await res.arrayBuffer());
+            if (job.status === 'canceled') return;
             const file = path.join(dir, `${base}${images.length > 1 ? `_${i + 1}` : ''}.${images[i].ext}`);
-            fs.writeFileSync(file, Buffer.from(await res.arrayBuffer()));
+            await fs.promises.writeFile(file, buf);
             job.files.push(file);
             job.progress = (i + 1) / images.length;
             this.emitJob(job, true);
         }
+        if (job.status === 'canceled') return;
         this.finish(job);
     }
 
     removePartials(job, dir) {
-        for (const name of this.filesInDir(dir)) {
-            if (name.includes(job.tweetId) && /\.(part|ytdl)$|\.part-Frag/.test(name)) {
-                fs.rmSync(path.join(dir, name), { force: true });
+        this.dirCache = null;
+        try {
+            for (const name of fs.readdirSync(dir)) {
+                if (name.includes(job.tweetId) && /\.(part|ytdl)$|\.part-Frag/i.test(name)) {
+                    fs.rmSync(path.join(dir, name), { force: true });
+                }
             }
-        }
+        } catch { /* dir may not exist */ }
     }
 
     finish(job) {
+        this.dirCache = null;
+        this.lastEmit.delete(job.id);
         job.status = 'done';
         job.progress = 1;
         job.finishedAt = Date.now();
@@ -388,6 +474,7 @@ class Downloader extends EventEmitter {
     }
 
     fail(job, code, detail = null) {
+        this.lastEmit.delete(job.id);
         job.status = 'failed';
         job.error = code;
         job.errorDetail = detail;
@@ -407,13 +494,20 @@ class Downloader extends EventEmitter {
     }
 
     save() {
-        const items = [...this.jobs.values()]
-            .filter((j) => !ACTIVE.has(j.status))
-            .sort((a, b) => b.createdAt - a.createdAt)
-            .slice(0, MAX_HISTORY)
-            .map(({ images, ...rest }) => rest);
+        const finished = [];
+        for (const job of this.jobs.values()) {
+            if (!ACTIVE.has(job.status)) finished.push(job);
+        }
+        finished.sort((a, b) => b.createdAt - a.createdAt);
+        for (let i = MAX_HISTORY; i < finished.length; i++) {
+            const old = finished[i];
+            this.jobs.delete(old.id);
+            this.lastEmit.delete(old.id);
+            this.emit('removed', old.id);
+        }
+        const items = finished.slice(0, MAX_HISTORY).map(({ images, ...rest }) => rest);
         this.history.set({ items });
     }
 }
 
-module.exports = { Downloader, classify, originalImage };
+module.exports = { Downloader, classify, originalImage, hasTweetIdInName };

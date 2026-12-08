@@ -1,5 +1,5 @@
 const {
-    app, BrowserWindow, Menu, Notification, clipboard, dialog, ipcMain, nativeTheme, protocol, screen, shell,
+    app, BrowserWindow, Menu, Notification, clipboard, dialog, ipcMain, nativeImage, nativeTheme, protocol, screen, shell,
 } = require('electron');
 const crypto = require('crypto');
 const fs = require('fs');
@@ -18,23 +18,53 @@ const IS_MAC = process.platform === 'darwin';
 const X_URL = /^https:\/\/(?:[\w-]+\.)?(?:x|twitter)\.com(?:\/|$)/;
 const SIGN_IN_POPUP = /^https:\/\/(?:accounts\.google\.com|appleid\.apple\.com|api\.(?:x|twitter)\.com)\//;
 
-// Downloaded files are played in-app through svu-media://job/<jobId>/<fileIndex>.
+// Downloaded files are played in-app through swell-media://job/<jobId>/<fileIndex>.
 // `stream` lets the <video> element seek with range requests.
 protocol.registerSchemesAsPrivileged([
-    { scheme: 'svu-media', privileges: { standard: true, secure: true, stream: true, supportFetchAPI: true } },
+    { scheme: 'swell-media', privileges: { standard: true, secure: true, stream: true, supportFetchAPI: true } },
 ]);
 
 if (!app.requestSingleInstanceLock()) {
     app.quit();
 } else {
+    if (process.platform === 'win32') app.setAppUserModelId('com.kaptanoguz.swell');
     start();
+}
+
+/** One-time non-destructive migration from pre-rebrand userData folder. */
+function migrateLegacyUserData(userData) {
+    try {
+        const markers = ['settings.json', 'accounts.json', 'history.json'];
+        if (markers.some((m) => fs.existsSync(path.join(userData, m)))) return;
+        const appData = app.getPath('appData');
+        const candidates = [
+            path.join(appData, 'Social Video Utility'),
+            path.join(appData, 'social-video-utility'),
+        ];
+        const legacyDir = candidates.find((dir) => (
+            path.resolve(dir) !== path.resolve(userData)
+            && markers.some((m) => fs.existsSync(path.join(dir, m)))
+        ));
+        if (!legacyDir) return;
+        fs.mkdirSync(userData, { recursive: true });
+        for (const entry of [...markers, 'engine', 'Partitions']) {
+            const src = path.join(legacyDir, entry);
+            const dst = path.join(userData, entry);
+            if (fs.existsSync(src) && !fs.existsSync(dst)) {
+                fs.cpSync(src, dst, { recursive: true, errorOnExist: false });
+            }
+        }
+    } catch (e) {
+        console.error('Legacy data migration failed:', e.message);
+    }
 }
 
 function start() {
     const userData = app.getPath('userData');
+    migrateLegacyUserData(userData);
 
     const settings = new JsonStore(path.join(userData, 'settings.json'), {
-        downloadDir: path.join(app.getPath('downloads'), 'Social Video Utility'),
+        downloadDir: path.join(app.getPath('downloads'), 'Swell'),
         quality: 'best',
         concurrent: 3,
         skipDuplicates: true,
@@ -57,9 +87,18 @@ function start() {
     let mainWindow = null;
     let settingsWindow = null;
     let lastClipboard = '';
+    let cachedIcon = null;
 
     const lang = () => I18N.resolve(settings.get('language'), app.getLocale());
     const t = (key, vars) => I18N.translator(lang())(key, vars);
+
+    function getAppIcon() {
+        if (cachedIcon) return cachedIcon;
+        let icon = nativeImage.createFromPath(path.join(ROOT, 'build/icons/256x256.png'));
+        if (icon.isEmpty()) icon = nativeImage.createFromPath(path.join(ROOT, 'build/icon.png'));
+        cachedIcon = icon;
+        return icon;
+    }
 
     // ---- launch password ----------------------------------------------------
     // Only a salted scrypt hash is stored. Until it is entered, the windows can do
@@ -75,8 +114,9 @@ function start() {
     function passwordMatches(password) {
         const lock = settings.get('lock');
         if (!lock) return true;
+        const stored = Buffer.from(lock.hash, 'hex');
         const given = crypto.scryptSync(String(password ?? ''), lock.salt, 32);
-        return crypto.timingSafeEqual(given, Buffer.from(lock.hash, 'hex'));
+        return stored.length === given.length && crypto.timingSafeEqual(given, stored);
     }
     /** Settings as the windows see them: never the hash itself. */
     function publicSettings() {
@@ -119,6 +159,8 @@ function start() {
         return visible ? b : { width: b.width, height: b.height };
     }
 
+    let progressTimer = null;
+
     function createMainWindow() {
         const bounds = restoredBounds();
         mainWindow = new BrowserWindow({
@@ -126,33 +168,42 @@ function start() {
             minWidth: 880,
             minHeight: 580,
             show: false,
-            title: 'Social Video Utility',
+            title: 'Swell',
             backgroundColor: background(),
-            icon: path.join(ROOT, 'build/icon.png'),
+            icon: getAppIcon(),
             ...chrome(),
             webPreferences: webPreferences({ webviewTag: true }),
         });
         mainWindow.loadFile(path.join(ROOT, 'src/app/index.html'));
         mainWindow.once('ready-to-show', () => {
+            if (!mainWindow || mainWindow.isDestroyed()) return;
             if (bounds.maximized) mainWindow.maximize();
             mainWindow.show();
         });
 
-        const sendState = () => toMain('window:state', { focused: mainWindow.isFocused(), maximized: mainWindow.isMaximized() });
+        const sendState = () => {
+            if (mainWindow && !mainWindow.isDestroyed()) {
+                toMain('window:state', { focused: mainWindow.isFocused(), maximized: mainWindow.isMaximized() });
+            }
+        };
         for (const ev of ['focus', 'blur', 'maximize', 'unmaximize']) mainWindow.on(ev, sendState);
         mainWindow.on('focus', offerClipboard);
         mainWindow.on('close', () => {
-            settings.set({ windowBounds: { ...mainWindow.getNormalBounds(), maximized: mainWindow.isMaximized() } });
+            if (mainWindow && !mainWindow.isDestroyed()) {
+                settings.set({ windowBounds: { ...mainWindow.getNormalBounds(), maximized: mainWindow.isMaximized() } });
+            }
         });
         mainWindow.on('closed', () => {
+            clearTimeout(progressTimer);
+            progressTimer = null;
             mainWindow = null;
-            if (settingsWindow) settingsWindow.close();
+            if (settingsWindow && !settingsWindow.isDestroyed()) settingsWindow.close();
         });
     }
 
     function openSettings(tab = 'general') {
         if (!unlocked) return;
-        if (settingsWindow) {
+        if (settingsWindow && !settingsWindow.isDestroyed()) {
             settingsWindow.webContents.send('settings:tab', tab);
             settingsWindow.show();
             settingsWindow.focus();
@@ -168,14 +219,20 @@ function start() {
             show: false,
             title: t('settings'),
             backgroundColor: background(),
-            icon: path.join(ROOT, 'build/icon.png'),
+            icon: getAppIcon(),
             ...chrome(),
             webPreferences: webPreferences(),
         });
         settingsWindow.loadFile(path.join(ROOT, 'src/settings/index.html'), { query: { tab } });
-        settingsWindow.once('ready-to-show', () => settingsWindow.show());
-        settingsWindow.on('focus', () => settingsWindow.webContents.send('window:state', { focused: true }));
-        settingsWindow.on('blur', () => settingsWindow.webContents.send('window:state', { focused: false }));
+        settingsWindow.once('ready-to-show', () => {
+            if (settingsWindow && !settingsWindow.isDestroyed()) settingsWindow.show();
+        });
+        settingsWindow.on('focus', () => {
+            if (settingsWindow && !settingsWindow.isDestroyed()) settingsWindow.webContents.send('window:state', { focused: true });
+        });
+        settingsWindow.on('blur', () => {
+            if (settingsWindow && !settingsWindow.isDestroyed()) settingsWindow.webContents.send('window:state', { focused: false });
+        });
         settingsWindow.on('closed', () => { settingsWindow = null; });
     }
 
@@ -193,9 +250,14 @@ function start() {
     // ---- menus -----------------------------------------------------------
 
     function command(name, arg) {
-        if (!mainWindow) createMainWindow();
+        if (!mainWindow || mainWindow.isDestroyed()) createMainWindow();
+        if (mainWindow.isMinimized()) mainWindow.restore();
         mainWindow.show();
-        toMain('menu:command', { name, arg });
+        if (mainWindow.webContents.isLoading()) {
+            mainWindow.webContents.once('did-finish-load', () => toMain('menu:command', { name, arg }));
+        } else {
+            toMain('menu:command', { name, arg });
+        }
     }
 
     function buildAppMenu() {
@@ -278,7 +340,7 @@ function start() {
         if (contents.getType() === 'webview') {
             contents.setWindowOpenHandler(({ url }) => {
                 if (SIGN_IN_POPUP.test(url)) {
-                    return { action: 'allow', overrideBrowserWindowOptions: { width: 520, height: 680, autoHideMenuBar: true } };
+                    return { action: 'allow', overrideBrowserWindowOptions: { width: 520, height: 680, autoHideMenuBar: true, icon: getAppIcon() } };
                 }
                 if (X_URL.test(url)) contents.loadURL(url);
                 else if (/^https?:/.test(url)) shell.openExternal(url);
@@ -295,13 +357,12 @@ function start() {
 
     // ---- downloader → UI -------------------------------------------------
 
-    let progressTimer = null;
     downloader.on('job', (job) => {
         toMain('jobs:job', job);
         if (!progressTimer) {
             progressTimer = setTimeout(() => {
                 progressTimer = null;
-                if (mainWindow) mainWindow.setProgressBar(downloader.overallProgress());
+                if (mainWindow && !mainWindow.isDestroyed()) mainWindow.setProgressBar(downloader.overallProgress());
             }, 300);
         }
     });
@@ -310,11 +371,11 @@ function start() {
 
     function notify(titleKey, job) {
         if (!settings.get('notify') || !Notification.isSupported()) return;
-        if (mainWindow && mainWindow.isFocused()) return;
+        if (mainWindow && !mainWindow.isDestroyed() && mainWindow.isFocused()) return;
         const n = new Notification({
             title: t(titleKey),
             body: job.title || (job.user && job.user !== 'i' ? `@${job.user}` : job.url),
-            icon: path.join(ROOT, 'build/icon.png'),
+            icon: getAppIcon(),
         });
         n.on('click', () => {
             if (job.status === 'done') command('play', job.id);
@@ -446,7 +507,23 @@ function start() {
     handle('jobs:remove', (id) => downloader.remove(id));
     handle('jobs:clear', () => downloader.clearFinished());
 
-    const isOurFile = (file) => typeof file === 'string' && fs.existsSync(file);
+    function isInsideDownloadDir(file) {
+        const dir = path.resolve(settings.get('downloadDir'));
+        const resolved = path.resolve(file);
+        const rel = path.relative(dir, resolved);
+        return !!rel && !rel.startsWith('..') && !path.isAbsolute(rel);
+    }
+
+    function isKnownJobFile(file) {
+        const resolved = path.resolve(file);
+        for (const job of downloader.jobs.values()) {
+            if (job.existing && path.resolve(job.existing) === resolved) return true;
+            if (Array.isArray(job.files) && job.files.some((f) => path.resolve(f) === resolved)) return true;
+        }
+        return false;
+    }
+
+    const isOurFile = (file) => typeof file === 'string' && fs.existsSync(file) && (isKnownJobFile(file) || isInsideDownloadDir(file));
     handle('file:open', (file) => isOurFile(file) && shell.openPath(file));
     handle('file:reveal', (file) => isOurFile(file) && shell.showItemInFolder(file));
     handle('folder:open', () => {
@@ -468,23 +545,35 @@ function start() {
 
     const MIME = { '.mp4': 'video/mp4', '.m4v': 'video/mp4', '.mov': 'video/quicktime', '.webm': 'video/webm', '.mkv': 'video/x-matroska', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png', '.webp': 'image/webp' };
 
+    function toWebStream(stream) {
+        stream.on('error', () => {});
+        return Readable.toWeb(stream);
+    }
+
     /** Serves a file with byte-range support, which <video> needs for seeking. */
-    function serveFile(file, range) {
-        const { size } = fs.statSync(file);
+    async function serveFile(file, range) {
+        let stat;
+        try {
+            stat = await fs.promises.stat(file);
+        } catch {
+            return new Response('Not found', { status: 404 });
+        }
+        if (!stat.isFile()) return new Response('Not found', { status: 404 });
+        const { size } = stat;
         const headers = {
             'Content-Type': MIME[path.extname(file).toLowerCase()] || 'application/octet-stream',
             'Accept-Ranges': 'bytes',
         };
         const m = /^bytes=(\d*)-(\d*)$/.exec(range || '');
         if (!m || (!m[1] && !m[2])) {
-            return new Response(Readable.toWeb(fs.createReadStream(file)), { status: 200, headers: { ...headers, 'Content-Length': String(size) } });
+            return new Response(toWebStream(fs.createReadStream(file)), { status: 200, headers: { ...headers, 'Content-Length': String(size) } });
         }
         let start = m[1] ? Number(m[1]) : size - Number(m[2]);
         let end = m[1] && m[2] ? Number(m[2]) : size - 1;
         start = Math.max(0, start);
         end = Math.min(end, size - 1);
         if (start > end) return new Response(null, { status: 416, headers: { 'Content-Range': `bytes */${size}` } });
-        return new Response(Readable.toWeb(fs.createReadStream(file, { start, end })), {
+        return new Response(toWebStream(fs.createReadStream(file, { start, end })), {
             status: 206,
             headers: { ...headers, 'Content-Length': String(end - start + 1), 'Content-Range': `bytes ${start}-${end}/${size}` },
         });
@@ -493,20 +582,29 @@ function start() {
     // ---- lifecycle -------------------------------------------------------
 
     app.on('second-instance', (_e, argv) => {
-        if (!mainWindow) createMainWindow();
+        if (!mainWindow || mainWindow.isDestroyed()) createMainWindow();
         if (mainWindow.isMinimized()) mainWindow.restore();
         mainWindow.focus();
         const posts = Links.findPosts(argv.join(' '));
-        if (unlocked && posts.length) toMain('enqueue:result', downloader.enqueue(posts.map((p) => ({ url: p.url }))));
+        if (unlocked && posts.length) {
+            const results = downloader.enqueue(posts.map((p) => ({ url: p.url })));
+            if (mainWindow.webContents.isLoading()) {
+                mainWindow.webContents.once('did-finish-load', () => toMain('enqueue:result', results));
+            } else {
+                toMain('enqueue:result', results);
+            }
+        }
     });
 
     app.whenReady().then(() => {
+        if (IS_MAC && app.dock && !app.isPackaged) app.dock.setIcon(getAppIcon());
+
         // Only files that belong to a download in the list can be served; the URL never carries a path.
-        protocol.handle('svu-media', (request) => {
+        protocol.handle('swell-media', (request) => {
             const url = new URL(request.url);
             const [, id, index] = url.pathname.split('/');
             const file = unlocked && url.hostname === 'job' && downloader.jobs.get(id)?.files?.[Number(index)];
-            if (!file || !fs.existsSync(file)) return new Response('Not found', { status: 404 });
+            if (!file) return new Response('Not found', { status: 404 });
             return serveFile(file, request.headers.get('range'));
         });
 
@@ -522,6 +620,8 @@ function start() {
     });
 
     app.on('before-quit', () => {
+        clearTimeout(progressTimer);
+        progressTimer = null;
         downloader.shutdown();
         settings.flush();
         history.flush();
