@@ -7,8 +7,8 @@ const { ipcRenderer } = require('electron');
 const states = new Map(); // tweetId -> { state, progress }
 let strings = { download: 'Download', downloading: 'Downloading', downloaded: 'Downloaded', failed: 'Failed' };
 
-const MEDIA = '[data-testid="videoPlayer"], [data-testid="videoComponent"], [data-testid="tweetPhoto"], [data-testid="previewInterstitial"], [data-testid="playButton"], a[href*="/video/"], a[href*="/photo/"], video';
-const VIDEO = '[data-testid="videoPlayer"], [data-testid="videoComponent"], [data-testid="previewInterstitial"], [data-testid="playButton"], a[href*="/video/"], video';
+const MEDIA = '[aria-label="Video"], img[src*="pbs.twimg.com/media/"], img[src*="pbs.twimg.com/amplify_video_thumb"], [data-testid="videoPlayer"], [data-testid="videoComponent"], [data-testid="tweetPhoto"], [data-testid="previewInterstitial"], [data-testid="playButton"], a[href*="/video/"], a[href*="/photo/"], video';
+const VIDEO = '[aria-label="Video"], img[src*="amplify_video_thumb"], [data-testid="videoPlayer"], [data-testid="videoComponent"], [data-testid="previewInterstitial"], [data-testid="playButton"], a[href*="/video/"], video';
 const SVG = (inner) => `<svg viewBox="0 0 24 24" width="18.75" height="18.75" aria-hidden="true">${inner}</svg>`;
 const ICONS = {
     idle: SVG('<path d="M12 3.5v11M7.25 10.25 12 15l4.75-4.75M4.5 19.5h15" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/>'),
@@ -79,7 +79,8 @@ let cachedInk = null;
 function decorate(article, inkColor) {
     if (article.querySelector('.swell-btn')) return;
     if (!article.querySelector(MEDIA)) return;
-    const bar = [...article.querySelectorAll('div[role="group"]')].pop()
+    const bar = article.querySelector('[data-engagement-action]')?.closest('div[role="group"]')
+        || [...article.querySelectorAll('div[role="group"]')].pop()
         || article.querySelector('[data-testid="reply"]')?.closest('div[role="group"], div')?.parentElement;
     const url = statusLink(article);
     const id = tweetIdOf(url);
@@ -112,10 +113,10 @@ function scan() {
     scanTimer = null;
     scanRaf = 0;
     let passInk = null;
-    document.querySelectorAll('article[data-testid="tweet"]').forEach((article) => {
+    document.querySelectorAll('article').forEach((article) => {
         if (article.querySelector('.swell-btn')) return;
         if (!passInk) {
-            const reply = article.querySelector('div[role="group"] [data-testid="reply"]');
+            const reply = article.querySelector('div[role="group"] [data-testid="reply"], [data-engagement-action="reply"] button');
             if (reply) passInk = cachedInk = getComputedStyle(reply).color;
         }
         decorate(article, passInk || cachedInk);
@@ -170,7 +171,7 @@ function reportProfile() {
 
 function visibleVideoPosts() {
     const urls = [];
-    document.querySelectorAll('article[data-testid="tweet"]').forEach((article) => {
+    document.querySelectorAll('article').forEach((article) => {
         if (!article.querySelector(VIDEO)) return;
         const url = statusLink(article);
         if (url && !urls.includes(url)) urls.push(url);
